@@ -96,7 +96,7 @@ export const runScheduledDriftChecks = internalAction({
       try {
         let fetchedText = "";
         if (process.env.FIRECRAWL_API_KEY) {
-          const res = await fetch("https://api.firecrawl.dev/v1/scrape", {
+          const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",

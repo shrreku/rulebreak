@@ -1,4 +1,4 @@
-import FirecrawlApp from "@mendable/firecrawl-js";
+import Firecrawl from "@mendable/firecrawl-js";
 import { readPartnerEnv } from "./config";
 
 export interface CrawlPolicyResult {
@@ -72,23 +72,18 @@ export async function crawlUrlWithFirecrawlOrLocal(
   const started = performance.now();
 
   if (apiKey) {
-    const app = new FirecrawlApp({ apiKey });
-    const response = await app.scrapeUrl(url, {
+    const app = new Firecrawl({ apiKey });
+    const doc = await app.scrape(url, {
       formats: ["markdown"],
       onlyMainContent: true,
     });
-    if (!response.success) {
-      throw new Error(
-        `Firecrawl scrape failed for ${url}: ${response.error || "Unknown Firecrawl error"}`,
-      );
-    }
-    const markdown = (response.markdown ?? "").trim();
+    const markdown = (doc.markdown ?? "").trim();
     if (!markdown) {
       throw new Error(`Firecrawl returned empty markdown for ${url}.`);
     }
     return {
       markdown: markdown.slice(0, 32_000),
-      title: response.metadata?.title?.trim() || parsed.hostname,
+      title: doc.metadata?.title?.trim() || parsed.hostname,
       crawlMode: "firecrawl_live",
       crawlBadge: "Live Cloud Partner (Firecrawl)",
       durationMs: Math.max(1, Math.round((performance.now() - started) * 100) / 100),

@@ -106,7 +106,7 @@ export function buildPartnerStatusList(
       configuredEnvVars: env.firecrawlApiKey ? ["FIRECRAWL_API_KEY"] : [],
       docsUrl: "https://docs.firecrawl.dev",
       note: firecrawlLive
-        ? "Live URL scrapes route through Firecrawl API (/v1/scrape)."
+        ? "Live URL scrapes route through Firecrawl v2 API (/v2/scrape)."
         : "Using direct HTTP fetch + HTML-to-Markdown cleanup locally. Add FIRECRAWL_API_KEY for Firecrawl cloud extraction.",
     },
     {
