@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rulebreak-engine"
+version = "0.1.0"
+description = "RuleBreak Z3 SMT pricing, promo, carrier surcharge & SLA loophole prover with verbatim citation verification and 10k-order shadow replay"
+requires-python = ">=3.11"
+dependencies = [
+    "z3-solver>=4.13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rulebreak_engine*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
