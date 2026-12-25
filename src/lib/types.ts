@@ -103,6 +103,9 @@ export interface PatchResponseData {
   execution_badge: string;
   fallback_reason?: string | null;
   preset_id: string;
+  convex_patch_id?: string | null;
+  convex_audit_id?: string | null;
+  proof_bundle_url?: string | null;
   v2_text: string;
   v2_provenance: ProvenanceReportData;
   v2_code: string;
@@ -167,6 +170,15 @@ export interface PipelineStageTelemetry {
 export interface AuditResponseData {
   ok: boolean;
   mode: "preset" | "live_url";
+  convex_audit_id?: string | null;
+  source_artifact_url?: string | null;
+  domain_id?: string;
+  domain_label?: string;
+  compiler_mode?: string;
+  compiler_badge?: string;
+  compiler_notes?: string[];
+  already_safe?: boolean;
+  clean_verification_summary?: string | null;
   engine_version: string;
   execution_mode: "live_cloud_daytona" | "local_verified_z3";
   execution_badge: string;

@@ -229,26 +229,41 @@ export function PatchProofCard({
         </figure>
       </div>
 
-      {(changes.length > 0 || patch?.code_diff) && (
+      {(changes.length > 0 || patch?.code_diff || patch?.proof_bundle_url) && (
         <div className="border-t border-rule px-5 py-4">
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
             <h3 className="text-[13px] font-semibold">What changed</h3>
-            {patch?.code_diff && (
-              <button
-                type="button"
-                aria-expanded={showDiff}
-                onClick={() => setShowDiff((s) => !s)}
-                className="text-[13px] font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
-              >
-                {showDiff ? "Hide rule code" : "Show rule code diff"}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-4">
+              {patch?.proof_bundle_url && (
+                <a
+                  href={patch.proof_bundle_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  download={`rulebreak-proof-${patch.preset_id}.json`}
+                  className="text-[13px] font-medium text-safe underline decoration-safe-line underline-offset-4 hover:decoration-safe"
+                >
+                  Download Convex proof bundle (.json)
+                </a>
+              )}
+              {patch?.code_diff && (
+                <button
+                  type="button"
+                  aria-expanded={showDiff}
+                  onClick={() => setShowDiff((s) => !s)}
+                  className="text-[13px] font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
+                >
+                  {showDiff ? "Hide rule code" : "Show rule code diff"}
+                </button>
+              )}
+            </div>
           </div>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-[13px] text-ink-2 marker:text-safe">
-            {changes.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          {changes.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-[13px] text-ink-2 marker:text-safe">
+              {changes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
           {showDiff && patch?.code_diff && (
             <div className="mt-3">
               <DiffView diff={patch.code_diff} added="safe" label="Rule code, v1 to v2" />

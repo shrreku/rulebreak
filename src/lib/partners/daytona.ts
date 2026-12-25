@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Daytona, type DaytonaV0Client } from "@daytona/sdk";
@@ -28,22 +29,31 @@ const SANDBOX_LABELS: Record<string, string> = {
 };
 
 const REMOTE_ENGINE_DIR = "rulebreak_engine";
-const SYNC_MARKER = ".rulebreak_synced_v2";
 
 // In-process warm sandbox reference so consecutive proofs run sub-second in Daytona Cloud
 let cachedSandboxId: string | null = null;
-let cachedSandboxSynced = false;
+let cachedSandboxSyncMarker: string | null = null;
 
-function readLocalEngineSources(): Array<{ name: string; content: Buffer }> {
+function readLocalEngineSources(): {
+  files: Array<{ name: string; content: Buffer }>;
+  syncMarker: string;
+} {
   const dir = path.join(process.cwd(), "engine", "rulebreak_engine");
-  const files = fs
+  const names = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".py"))
     .sort();
-  return files.map((name) => ({
-    name,
-    content: fs.readFileSync(path.join(dir, name)),
-  }));
+  const hash = crypto.createHash("sha256");
+  const files = names.map((name) => {
+    const content = fs.readFileSync(path.join(dir, name));
+    hash.update(name);
+    hash.update(content);
+    return { name, content };
+  });
+  return {
+    files,
+    syncMarker: `.rulebreak_synced_${hash.digest("hex").slice(0, 12)}`,
+  };
 }
 
 async function getOrProvisionDaytonaSandbox(
@@ -57,7 +67,7 @@ async function getOrProvisionDaytonaSandbox(
       sandbox = await client.get(cachedSandboxId);
     } catch {
       cachedSandboxId = null;
-      cachedSandboxSynced = false;
+      cachedSandboxSyncMarker = null;
     }
   }
 
@@ -84,19 +94,20 @@ async function getOrProvisionDaytonaSandbox(
       { timeout: 120 },
     );
     cachedSandboxId = sandbox.id;
-    cachedSandboxSynced = false;
+    cachedSandboxSyncMarker = null;
   }
 
   // 4. Start sandbox if stopped/archived
   if (String(sandbox.state ?? "") !== "started") {
     await client.start(sandbox, 90);
-    cachedSandboxSynced = false;
+    cachedSandboxSyncMarker = null;
   }
 
-  // 5. Ensure z3-solver + rulebreak_engine sources are synced inside the sandbox
-  if (!cachedSandboxSynced) {
+  // 5. Ensure z3-solver + exact content-hashed rulebreak_engine sources are synced inside the sandbox
+  const { files: sources, syncMarker } = readLocalEngineSources();
+  if (cachedSandboxSyncMarker !== syncMarker) {
     const probe = await sandbox.process.executeCommand(
-      `python3 -c "import z3, pathlib; assert pathlib.Path('${REMOTE_ENGINE_DIR}/${SYNC_MARKER}').exists(); print(z3.get_version_string())"`,
+      `python3 -c "import z3, pathlib; assert pathlib.Path('${REMOTE_ENGINE_DIR}/${syncMarker}').exists(); print(z3.get_version_string())"`,
       undefined,
       undefined,
       30,
@@ -129,19 +140,18 @@ async function getOrProvisionDaytonaSandbox(
         // Folder may already exist on a reused sandbox; verified by uploadFiles below
       }
 
-      const sources = readLocalEngineSources();
       await sandbox.fs.uploadFiles([
         ...sources.map((f) => ({
           source: f.content,
           destination: `${REMOTE_ENGINE_DIR}/${f.name}`,
         })),
         {
-          source: Buffer.from("v2\n", "utf8"),
-          destination: `${REMOTE_ENGINE_DIR}/${SYNC_MARKER}`,
+          source: Buffer.from(`${syncMarker}\n`, "utf8"),
+          destination: `${REMOTE_ENGINE_DIR}/${syncMarker}`,
         },
       ]);
     }
-    cachedSandboxSynced = true;
+    cachedSandboxSyncMarker = syncMarker;
   }
 
   return sandbox;
@@ -208,10 +218,23 @@ export async function executeWithDaytonaOrLocal<T>(params: {
       "sys.exit(rc)",
     ].join("; ");
 
+    const optionalLlmEnv: Record<string, string> = {};
+    for (const key of [
+      "GEMINI_API_KEY",
+      "OPENAI_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "RULEBREAK_GEMINI_MODEL",
+      "RULEBREAK_OPENAI_MODEL",
+      "RULEBREAK_ANTHROPIC_MODEL",
+    ]) {
+      const val = process.env[key]?.trim();
+      if (val) optionalLlmEnv[key] = val;
+    }
+
     const execRes = await sandbox.process.executeCommand(
       `python3 -c "${runnerScript.replace(/"/g, '\\"')}"`,
       undefined,
-      undefined,
+      Object.keys(optionalLlmEnv).length > 0 ? optionalLlmEnv : undefined,
       60,
     );
 

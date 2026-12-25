@@ -6,6 +6,8 @@ export default defineSchema({
     presetId: v.optional(v.string()),
     title: v.string(),
     domain: v.string(),
+    domainLabel: v.optional(v.string()),
+    compilerBadge: v.optional(v.string()),
     sourceUrl: v.string(),
     sourceText: v.string(),
     sourceStorageId: v.optional(v.id("_storage")),
@@ -123,8 +125,13 @@ export default defineSchema({
     lastBaselineHash: v.optional(v.string()),
     lastDriftSummary: v.optional(v.string()),
     lastDriftFlipsJson: v.optional(v.string()),
+    lastSnapshotStorageId: v.optional(v.id("_storage")),
+    lastCrawlProvider: v.optional(v.string()),
+    lastCharCount: v.optional(v.number()),
     createdAt: v.number(),
   })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_url", ["url"])
     .index("by_active", ["active", "lastCheckedAt"])
     .index("by_owner", ["ownerSubject", "createdAt"]),
 

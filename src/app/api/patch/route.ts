@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runLocalPythonEngine } from "@/lib/localEngine";
+import { persistPatchToConvex } from "@/lib/partners/convexPersist";
 import { executeWithDaytonaOrLocal } from "@/lib/partners/daytona";
 import { reportRuleBreakError, traceRuleBreakSpan } from "@/lib/partners/sentry";
 import type { PatchResponseData } from "@/lib/types";
@@ -11,6 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       presetId?: string;
+      auditId?: string | null;
       orderCount?: number;
       seed?: number;
     };
@@ -41,6 +43,12 @@ export async function POST(req: NextRequest) {
           execution_badge: exec.executionBadge,
           fallback_reason: exec.fallbackReason,
         };
+
+        const persisted = await persistPatchToConvex(payload, body.auditId ?? null);
+        payload.convex_patch_id = persisted.patchId;
+        payload.convex_audit_id = persisted.auditId;
+        payload.proof_bundle_url = persisted.proofBundleUrl;
+
         return NextResponse.json(payload);
       },
     );

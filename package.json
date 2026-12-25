@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:ts": "vitest run",
     "test:py": ".venv/bin/pytest engine/tests -v",
-    "preflight": "python3 /Users/shreyashkumar/coding/projects/rsi-engine/kit/rsi.py preflight engine --strict",
+    "preflight": "python3 engine/scripts/preflight.py",
     "convex:dev": "convex dev",
     "convex:deploy": "convex deploy"
   },

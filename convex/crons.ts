@@ -3,11 +3,11 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
-// Periodically check active Policy Drift Watches via Firecrawl + Z3 blast-radius diff
+// Periodically check active Policy Drift Watches via Firecrawl v2 + SHA-256 snapshot diffing
 crons.interval(
   "scheduled policy drift watch sweep",
   { hours: 6 },
-  internal.watches.runScheduledDriftChecks,
+  internal.pipeline.runScheduledDriftChecks,
 );
 
 export default crons;

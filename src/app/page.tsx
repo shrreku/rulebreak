@@ -182,6 +182,7 @@ export default function RuleBreakHomePage() {
     try {
       const data = await postJson<PatchResponseData>("/api/patch", {
         presetId: activePresetId,
+        auditId: audit?.convex_audit_id ?? null,
         orderCount: 10_000,
       });
       if (run !== runRef.current) return;
@@ -200,7 +201,7 @@ export default function RuleBreakHomePage() {
     } finally {
       if (run === runRef.current) setIsPatching(false);
     }
-  }, [activePresetId, patchStage]);
+  }, [activePresetId, audit?.convex_audit_id, patchStage]);
 
   const runDrift = useCallback(
     async (direction: DriftDirection) => {
@@ -303,6 +304,10 @@ export default function RuleBreakHomePage() {
     [audit, exploitIndex],
   );
 
+  const hideEmptyPatchForCleanLivePage = Boolean(
+    audit?.mode === "live_url" && audit.already_safe && audit.exploits.length === 0,
+  );
+
   return (
     <div className="min-h-screen">
       <HeaderBar
@@ -361,6 +366,10 @@ export default function RuleBreakHomePage() {
                   selectedIndex={exploitIndex}
                   onSelectExploit={setExploitIndex}
                   clauses={audit.provenance.clauses}
+                  v1Invariants={audit.v1_invariants}
+                  domainLabel={audit.domain_label}
+                  compilerBadge={audit.compiler_badge}
+                  cleanVerificationSummary={audit.clean_verification_summary}
                   executionBadge={audit.execution_badge}
                   engineVersion={audit.engine_version}
                   presetId={audit.preset_id}
@@ -383,26 +392,29 @@ export default function RuleBreakHomePage() {
                 />
               </div>
 
-              <div
-                ref={patchRef}
-                className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
-              >
-                <PatchProofCard
-                  patch={patch}
-                  liveUrlPatch={liveUrlPatch}
-                  beforeProofs={audit.v1_invariants?.proofs ?? []}
-                  executionBadge={audit.execution_badge}
-                  presetId={audit.preset_id}
-                  isPatching={isPatching}
-                  canRunPatch={Boolean(activePresetId)}
-                  onRunPatch={() => void runPatch()}
-                />
-              </div>
+              {!hideEmptyPatchForCleanLivePage && (
+                <div
+                  ref={patchRef}
+                  className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
+                >
+                  <PatchProofCard
+                    patch={patch}
+                    liveUrlPatch={liveUrlPatch}
+                    beforeProofs={audit.v1_invariants?.proofs ?? []}
+                    executionBadge={audit.execution_badge}
+                    presetId={audit.preset_id}
+                    isPatching={isPatching}
+                    canRunPatch={Boolean(activePresetId)}
+                    onRunPatch={() => void runPatch()}
+                  />
+                </div>
+              )}
             </div>
 
             <DriftWatchPanel
               key={`drift-${runId}`}
               presetId={audit.preset_id}
+              auditTitle={audit.name}
               sourceUrl={audit.source_url}
               driftTitle={audit.drift_scenario?.title}
               driftDescription={audit.drift_scenario?.description}
@@ -413,8 +425,11 @@ export default function RuleBreakHomePage() {
           </>
         )}
 
-        <footer className="px-1 pb-6 pt-3">
-          <ConvexLiveHistoryBar />
+        <footer className="pb-6 pt-1">
+          <ConvexLiveHistoryBar
+            onLoadPreset={(presetId) => void runAudit({ presetId })}
+            onLoadUrl={(url) => void runAudit({ url, useAnchorBrowser: false })}
+          />
         </footer>
       </main>
 

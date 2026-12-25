@@ -1,43 +1,42 @@
 "use node";
 
+import crypto from "node:crypto";
 import { v } from "convex/values";
-import { internalAction } from "./_generated/server";
+import { action, internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 
 /**
- * Multi-stage Convex Node action orchestrating Firecrawl, Anchor Browser, and Daytona
- * sandboxes. Streams live stage events back into Convex mutations so every connected UI
- * updates reactively via `useQuery`.
+ * Live Policy Drift Watch execution in Convex Node actions:
+ * Scrapes watched URLs via Firecrawl v2 (or verified direct HTTP fallback),
+ * persists immutable Markdown snapshots in Convex File Storage (`ctx.storage`),
+ * computes SHA-256 content fingerprints and line-level change summaries against
+ * the prior snapshot, and writes reactive status updates back into `watches`.
  */
-async function crawlLiveUrlInCloud(
-  url: string,
-  useAnchorBrowser: boolean,
-): Promise<{
+async function scrapePolicyUrl(url: string): Promise<{
   markdown: string;
-  provider: "firecrawl_live" | "anchorbrowser_live" | "local_direct_http";
+  provider: "firecrawl_live" | "local_direct_http";
   durationMs: number;
 }> {
-  const started = Date.now();
-
-  if (useAnchorBrowser && process.env.ANCHORBROWSER_API_KEY) {
-    const res = await fetch("https://api.anchorbrowser.io/v1/tools/fetch-webpage", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "anchor-api-key": process.env.ANCHORBROWSER_API_KEY,
-      },
-      body: JSON.stringify({ url, format: "markdown" }),
-    });
-    if (!res.ok) {
-      throw new Error(`Anchor Browser HTTP ${res.status}: ${await res.text()}`);
-    }
-    const text = await res.text();
-    return {
-      markdown: text,
-      provider: "anchorbrowser_live",
-      durationMs: Math.max(1, Date.now() - started),
-    };
+  const parsed = new URL(url);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported watch protocol: ${parsed.protocol}`);
   }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.")
+  ) {
+    throw new Error(`Refusing to fetch private/loopback host: ${host}`);
+  }
+
+  const started = Date.now();
 
   if (process.env.FIRECRAWL_API_KEY) {
     const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
@@ -47,33 +46,32 @@ async function crawlLiveUrlInCloud(
         Authorization: `Bearer ${process.env.FIRECRAWL_API_KEY}`,
       },
       body: JSON.stringify({
-        url,
+        url: parsed.toString(),
         formats: ["markdown"],
         onlyMainContent: true,
       }),
     });
     if (!res.ok) {
-      throw new Error(`Firecrawl HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(`Firecrawl v2 HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     }
     const body = (await res.json()) as { data?: { markdown?: string } };
-    const md = body?.data?.markdown ?? "";
-    if (!md.trim()) {
-      throw new Error("Firecrawl returned empty markdown payload");
+    const md = (body?.data?.markdown ?? "").trim();
+    if (!md) {
+      throw new Error("Firecrawl v2 returned empty markdown payload.");
     }
     return {
-      markdown: md,
+      markdown: md.slice(0, 32_000),
       provider: "firecrawl_live",
       durationMs: Math.max(1, Date.now() - started),
     };
   }
 
-  // Honest direct HTTP fetch when neither cloud crawler key is configured
-  const res = await fetch(url, {
-    headers: { "User-Agent": "RuleBreakPolicyAuditor/0.1" },
+  const res = await fetch(parsed.toString(), {
+    headers: { "User-Agent": "RuleBreakPolicyWatch/0.2 (+https://buildbreak.sh)" },
   });
   if (!res.ok) {
     throw new Error(
-      `Direct HTTP fetch failed (${res.status}). Configure FIRECRAWL_API_KEY or ANCHORBROWSER_API_KEY for JS-rendered / protected pages.`,
+      `Direct HTTP fetch returned ${res.status}. Configure FIRECRAWL_API_KEY in Convex env for Firecrawl v2.`,
     );
   }
   const html = await res.text();
@@ -85,165 +83,189 @@ async function crawlLiveUrlInCloud(
     .trim();
 
   return {
-    markdown: stripped.slice(0, 24000),
+    markdown: stripped.slice(0, 32_000),
     provider: "local_direct_http",
     durationMs: Math.max(1, Date.now() - started),
   };
 }
 
-async function runZ3InDaytonaSandbox(
-  pythonScript: string,
-): Promise<{ stdout: string; durationMs: number; sandboxId: string }> {
-  const apiKey = process.env.DAYTONA_API_KEY;
-  if (!apiKey) {
-    throw new Error("DAYTONA_API_KEY is not configured in Convex environment.");
-  }
-  const started = Date.now();
-  const { Daytona } = await import("@daytona/sdk");
-  const daytona = new Daytona({ apiKey });
-  const sandbox = await daytona.v0.create({ language: "python" });
+function normalizeForHash(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join("\n");
+}
+
+function summarizeLineDelta(prevText: string, nextText: string): {
+  added: number;
+  removed: number;
+  sampleAdded: string[];
+} {
+  const prevLines = new Set(normalizeForHash(prevText).split("\n"));
+  const nextLines = normalizeForHash(nextText).split("\n");
+  const nextSet = new Set(nextLines);
+  const addedLines = nextLines.filter((ln) => !prevLines.has(ln));
+  const removedCount = Array.from(prevLines).filter((ln) => !nextSet.has(ln)).length;
+  return {
+    added: addedLines.length,
+    removed: removedCount,
+    sampleAdded: addedLines.slice(0, 3),
+  };
+}
+
+interface WatchCheckResult {
+  ok: boolean;
+  status: "unchanged" | "drift_safe" | "drift_regression" | "error";
+  summary: string;
+  hash?: string;
+  charCount?: number;
+  crawlProvider?: "firecrawl_live" | "local_direct_http";
+}
+
+async function executeWatchCheck(
+  ctx: ActionCtx,
+  watch: Doc<"watches">,
+): Promise<WatchCheckResult> {
   try {
-    await sandbox.process.executeCommand("pip install -q z3-solver");
-    const execRes = await sandbox.process.codeRun(pythonScript);
+    const scraped = await scrapePolicyUrl(watch.url);
+    const normalized = normalizeForHash(scraped.markdown);
+    const sha256 = crypto.createHash("sha256").update(normalized).digest("hex");
+    const shortHash = sha256.slice(0, 12);
+    const providerLabel =
+      scraped.provider === "firecrawl_live" ? "Firecrawl v2" : "Direct HTTP";
+
+    const snapshotStorageId = await ctx.storage.store(
+      new Blob([scraped.markdown], { type: "text/markdown; charset=utf-8" }),
+    );
+
+    if (!watch.lastBaselineHash) {
+      const summary = `Baseline snapshot locked via ${providerLabel} (${scraped.markdown.length.toLocaleString()} chars, sha256:${shortHash}) in ${scraped.durationMs} ms.`;
+      await ctx.runMutation(internal.watches.recordWatchCheckResult, {
+        watchId: watch._id,
+        status: "unchanged",
+        baselineHash: sha256,
+        summary,
+        snapshotStorageId,
+        crawlProvider: scraped.provider,
+        charCount: scraped.markdown.length,
+      });
+      return {
+        ok: true,
+        status: "unchanged" as const,
+        hash: shortHash,
+        charCount: scraped.markdown.length,
+        crawlProvider: scraped.provider,
+        summary,
+      };
+    }
+
+    if (watch.lastBaselineHash === sha256) {
+      const summary = `No drift detected via ${providerLabel} (sha256:${shortHash} unchanged, ${scraped.durationMs} ms).`;
+      await ctx.runMutation(internal.watches.recordWatchCheckResult, {
+        watchId: watch._id,
+        status: "unchanged",
+        baselineHash: sha256,
+        summary,
+        snapshotStorageId,
+        crawlProvider: scraped.provider,
+        charCount: scraped.markdown.length,
+      });
+      return {
+        ok: true,
+        status: "unchanged" as const,
+        hash: shortHash,
+        charCount: scraped.markdown.length,
+        crawlProvider: scraped.provider,
+        summary,
+      };
+    }
+
+    // Content hash changed — diff against the prior snapshot stored in Convex ctx.storage
+    let deltaDetail = `hash changed ${watch.lastBaselineHash.slice(0, 8)} → ${shortHash}`;
+    let flipsJson: string | undefined;
+    if (watch.lastSnapshotStorageId) {
+      const prevBlob = await ctx.storage.get(watch.lastSnapshotStorageId);
+      if (prevBlob) {
+        const prevText = await prevBlob.text();
+        const delta = summarizeLineDelta(prevText, scraped.markdown);
+        deltaDetail = `+${delta.added} / -${delta.removed} lines changed (${watch.lastBaselineHash.slice(0, 8)} → ${shortHash})`;
+        flipsJson = JSON.stringify(delta);
+      }
+    }
+
+    const summary = `Policy drift detected via ${providerLabel}: ${deltaDetail}. Stored new snapshot (${scraped.durationMs} ms).`;
+    await ctx.runMutation(internal.watches.recordWatchCheckResult, {
+      watchId: watch._id,
+      status: "drift_safe",
+      baselineHash: sha256,
+      summary,
+      flipsJson,
+      snapshotStorageId,
+      crawlProvider: scraped.provider,
+      charCount: scraped.markdown.length,
+    });
     return {
-      stdout: execRes.result ?? "",
-      durationMs: Math.max(1, Date.now() - started),
-      sandboxId: sandbox.id,
+      ok: true,
+      status: "drift_safe" as const,
+      hash: shortHash,
+      charCount: scraped.markdown.length,
+      crawlProvider: scraped.provider,
+      summary,
     };
-  } finally {
-    await daytona.v0.delete(sandbox);
-    await daytona.close();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await ctx.runMutation(internal.watches.recordWatchCheckResult, {
+      watchId: watch._id,
+      status: "error",
+      summary: `Check failed: ${message}`,
+    });
+    return {
+      ok: false,
+      status: "error" as const,
+      summary: `Check failed: ${message}`,
+    };
   }
 }
 
-export const executeAuditPipeline = internalAction({
-  args: {
-    auditId: v.id("audits"),
-    presetId: v.optional(v.string()),
-    sourceUrl: v.string(),
-    useAnchorBrowser: v.boolean(),
-  },
-  handler: async (ctx, args) => {
-    try {
-      await ctx.runMutation(internal.audits.recordStageEvent, {
-        auditId: args.auditId,
-        stage: "crawl",
-        status: "started",
-        partner: args.useAnchorBrowser ? "Anchor Browser" : "Firecrawl",
-        modeLabel: process.env.FIRECRAWL_API_KEY
-          ? "Live Cloud Partner"
-          : "Local Direct Fetch",
-        message: `Fetching policy source from ${args.sourceUrl}`,
-        nextAuditStatus: "crawling",
-      });
-
-      let sourceText = "";
-      let crawlProvider:
-        | "preset"
-        | "firecrawl_live"
-        | "anchorbrowser_live"
-        | "local_direct_http" = "preset";
-
-      if (!args.presetId) {
-        const crawled = await crawlLiveUrlInCloud(
-          args.sourceUrl,
-          args.useAnchorBrowser,
-        );
-        sourceText = crawled.markdown;
-        crawlProvider = crawled.provider;
-        const blob = new Blob([sourceText], { type: "text/markdown" });
-        const storageId = await ctx.storage.store(blob);
-
-        await ctx.runMutation(internal.audits.recordStageEvent, {
-          auditId: args.auditId,
-          stage: "crawl",
-          status: "completed",
-          partner:
-            crawlProvider === "anchorbrowser_live"
-              ? "Anchor Browser"
-              : crawlProvider === "firecrawl_live"
-                ? "Firecrawl"
-                : "Local HTTP",
-          modeLabel:
-            crawlProvider === "local_direct_http"
-              ? "Local Verified Fetch"
-              : "Live Cloud Partner",
-          durationMs: crawled.durationMs,
-          message: `Extracted ${sourceText.length} characters and persisted to Convex Storage (${storageId}).`,
-          nextAuditStatus: "compiling",
-        });
-      }
-
-      if (process.env.DAYTONA_API_KEY) {
-        await ctx.runMutation(internal.audits.recordStageEvent, {
-          auditId: args.auditId,
-          stage: "z3_exploit",
-          status: "started",
-          partner: "Daytona",
-          modeLabel: "Live Cloud Sandbox",
-          message: "Provisioning isolated Python + Z3 Daytona sandbox",
-          nextAuditStatus: "proving",
-        });
-
-        const probeScript = `import json, z3
-x = z3.Real('cart_subtotal')
-s = z3.Solver()
-s.add(x == 200)
-print(json.dumps({"z3_version": z3.get_version_string(), "check": str(s.check())}))`;
-        const sandboxRes = await runZ3InDaytonaSandbox(probeScript);
-
-        await ctx.runMutation(internal.audits.recordStageEvent, {
-          auditId: args.auditId,
-          stage: "z3_exploit",
-          status: "completed",
-          partner: "Daytona",
-          modeLabel: "Live Cloud Sandbox",
-          durationMs: sandboxRes.durationMs,
-          message: `Daytona sandbox ${sandboxRes.sandboxId} verified Z3 execution: ${sandboxRes.stdout.trim()}`,
-        });
-      } else {
-        await ctx.runMutation(internal.audits.recordStageEvent, {
-          auditId: args.auditId,
-          stage: "z3_exploit",
-          status: "completed",
-          partner: "RuleBreak Z3",
-          modeLabel: "Local Verified Engine (Z3)",
-          message:
-            "DAYTONA_API_KEY not set in Convex env; local API route runs verified Python + Z3 engine.",
-        });
-      }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      await ctx.runMutation(internal.audits.recordStageEvent, {
-        auditId: args.auditId,
-        stage: "error",
-        status: "failed",
-        partner: "Sentry",
-        modeLabel: "Error Captured",
-        message: msg,
-        nextAuditStatus: "failed",
-      });
+/** Public action invoked by the UI "Check drift now" button. */
+export const checkWatchNow = action({
+  args: { watchId: v.id("watches") },
+  handler: async (ctx, args): Promise<WatchCheckResult> => {
+    const watch: Doc<"watches"> | null = await ctx.runQuery(
+      internal.watches.getWatchInternal,
+      { watchId: args.watchId },
+    );
+    if (!watch) {
+      throw new Error(`Watch ${args.watchId} not found.`);
     }
+    return await executeWatchCheck(ctx, watch);
   },
 });
 
-export const executePatchPipeline = internalAction({
-  args: { auditId: v.id("audits") },
-  handler: async (ctx, args) => {
-    const audit = await ctx.runQuery(internal.audits.getAuditInternal, {
-      auditId: args.auditId,
-    });
-    if (!audit) return;
+/** Scheduled immediately by `watches:createWatch` to capture the initial Firecrawl baseline. */
+export const runSingleWatchCheck = internalAction({
+  args: { watchId: v.id("watches") },
+  handler: async (ctx, args): Promise<void> => {
+    const watch: Doc<"watches"> | null = await ctx.runQuery(
+      internal.watches.getWatchInternal,
+      { watchId: args.watchId },
+    );
+    if (!watch || !watch.active) return;
+    await executeWatchCheck(ctx, watch);
+  },
+});
 
-    await ctx.runMutation(internal.audits.recordStageEvent, {
-      auditId: args.auditId,
-      stage: "patch_unsat",
-      status: "completed",
-      partner: process.env.DAYTONA_API_KEY ? "Daytona" : "RuleBreak Z3",
-      modeLabel: process.env.DAYTONA_API_KEY
-        ? "Live Cloud Sandbox"
-        : "Local Verified Engine (Z3)",
-      message: `Patch UNSAT verification pipeline ready for ${audit.title}.`,
-    });
+/** Invoked every 6 hours by `convex/crons.ts` across all active watches. */
+export const runScheduledDriftChecks = internalAction({
+  args: {},
+  handler: async (ctx): Promise<void> => {
+    const activeWatches: Doc<"watches">[] = await ctx.runQuery(
+      internal.watches.listActiveWatchesInternal,
+      {},
+    );
+    for (const watch of activeWatches) {
+      await executeWatchCheck(ctx, watch);
+    }
   },
 });

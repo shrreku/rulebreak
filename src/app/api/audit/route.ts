@@ -58,18 +58,41 @@ export async function POST(req: NextRequest) {
             source_url: targetUrl,
             title: crawled.title,
           };
+          const compileStarted = performance.now();
           const exec = await executeWithDaytonaOrLocal({
             command: "audit_markdown",
             stdinPayload: mdPayload,
             runLocal: () =>
               runLocalPythonEngine<Record<string, unknown>>("audit_markdown", mdPayload),
           });
+          const compileElapsedMs = Math.max(
+            0.1,
+            Math.round((performance.now() - compileStarted) * 100) / 100,
+          );
 
           const raw = exec.data as Record<string, unknown>;
           const prov = raw.provenance as AuditResponseData["provenance"];
           const exploits = (raw.exploits as AuditResponseData["exploits"]) ?? [];
-          const pv = raw.patch_verification as AuditResponseData["patch_verification"];
-          const replay = raw.replay_10k as AuditResponseData["replay_10k"];
+          const v1Invariants = raw.v1_invariants as AuditResponseData["v1_invariants"] | undefined;
+          const pv = (raw.patch_verification as AuditResponseData["patch_verification"] | null) ?? undefined;
+          const replay = (raw.replay_10k as AuditResponseData["replay_10k"] | null) ?? undefined;
+          const rawTimings = (raw.timings_ms as Record<string, number | null> | undefined) ?? {};
+          const alreadySafe = Boolean(raw.already_safe);
+          const domainLabel = String(raw.domain_label ?? "Live Crawled URL");
+          const compilerBadge = String(raw.compiler_badge ?? "Deterministic Verbatim Compiler");
+          const compilerNotes = Array.isArray(raw.compiler_notes)
+            ? (raw.compiler_notes as string[])
+            : [];
+
+          const provGateMs =
+            typeof rawTimings.provenance_gate_ms === "number"
+              ? rawTimings.provenance_gate_ms
+              : Math.min(compileElapsedMs, 0.5);
+          const z3ExploitMs =
+            typeof rawTimings.z3_exploit_prover_ms === "number"
+              ? rawTimings.z3_exploit_prover_ms
+              : (exploits[0]?.solve_ms ?? v1Invariants?.solve_ms ?? compileElapsedMs);
+
           const fallbackNotes = [crawled.fallbackReason, exec.fallbackReason].filter(
             (n): n is string => Boolean(n),
           );
@@ -93,35 +116,44 @@ export async function POST(req: NextRequest) {
               stage: "compile_provenance",
               label: "Compile & Verbatim Gate",
               status: prov.gate_passed ? "completed" : "failed",
-              partner: "RuleBreak Gate",
+              partner: compilerBadge,
               modeBadge: `${prov.verified_clauses}/${prov.total_clauses} Exact Verbatim`,
-              durationMs: 1.2,
-              detail: `Verified ${Math.round(prov.verbatim_accuracy * 100)}% character-exact clause spans`,
+              durationMs: provGateMs,
+              detail: `${domainLabel} — verified ${Math.round(prov.verbatim_accuracy * 100)}% character-exact clause spans`,
             },
             {
               stage: "z3_exploit",
               label: "Z3 Exploit Prover",
               status: "completed",
               partner: exec.executionMode === "live_cloud_daytona" ? "Daytona" : "Z3 SMT",
-              modeBadge: exec.executionBadge,
-              durationMs: exploits[0]?.solve_ms ?? 8.5,
+              modeBadge:
+                exploits.length > 0
+                  ? exec.executionBadge
+                  : v1Invariants?.all_unsat
+                    ? `${v1Invariants.invariants_passed}/${v1Invariants.invariants_total} UNSAT (Clean)`
+                    : exec.executionBadge,
+              durationMs: z3ExploitMs,
               detail:
                 exploits.length > 0
-                  ? `Proved ${exploits.length} SAT loophole (${exploits[0].exposure_per_order_usd.toFixed(2)}/order)`
-                  : "No negative-margin exploit found under extracted clauses",
+                  ? `Proved ${exploits.length} SAT loophole ($${exploits[0].exposure_per_order_usd.toFixed(2)}/order)`
+                  : `0 combinable stacking loopholes found across ${domainLabel}`,
             },
             {
               stage: "patch_unsat",
               label: "Auto-Patch UNSAT + 10k Replay",
-              status: pv?.all_unsat ? "completed" : "idle",
+              status: pv?.all_unsat || alreadySafe ? "completed" : "idle",
               partner: exec.executionMode === "live_cloud_daytona" ? "Daytona" : "Z3 SMT",
               modeBadge: pv?.all_unsat
                 ? `${pv.invariants_passed}/${pv.invariants_total} UNSAT`
-                : "Ready",
+                : alreadySafe
+                  ? "No Patch Needed"
+                  : "Ready",
               durationMs: pv ? pv.solve_ms + (replay?.elapsed_ms ?? 0) : null,
               detail: replay
                 ? `Saved $${replay.net_savings_usd.toLocaleString()} across ${replay.order_count.toLocaleString()} orders`
-                : "Ready to synthesize v2 patch",
+                : alreadySafe
+                  ? "Verified clean on first pass — zero exploits to patch"
+                  : "Ready to synthesize v2 patch",
             },
             {
               stage: "drift_watch",
@@ -130,13 +162,23 @@ export async function POST(req: NextRequest) {
               partner: "Convex Crons",
               modeBadge: "Ready to Watch URL",
               durationMs: null,
-              detail: "Baseline fingerprint locked; ready for scheduled diff checks",
+              detail: "Save to Convex Watches below for scheduled 6h Firecrawl drift monitoring",
             },
           ];
 
           const payload: AuditResponseData = {
             ok: true,
             mode: "live_url",
+            domain_id: typeof raw.domain_id === "string" ? raw.domain_id : undefined,
+            domain_label: domainLabel,
+            compiler_mode: typeof raw.compiler_mode === "string" ? raw.compiler_mode : undefined,
+            compiler_badge: compilerBadge,
+            compiler_notes: compilerNotes,
+            already_safe: alreadySafe,
+            clean_verification_summary:
+              typeof raw.clean_verification_summary === "string"
+                ? raw.clean_verification_summary
+                : null,
             engine_version: String(raw.engine_version ?? "z3"),
             execution_mode: exec.executionMode,
             execution_badge: exec.executionBadge,
@@ -144,12 +186,13 @@ export async function POST(req: NextRequest) {
             crawl_badge: crawled.crawlBadge,
             fallback_notes: fallbackNotes,
             name: crawled.title,
-            category: "Live Crawled URL",
+            category: domainLabel,
             source_url: targetUrl,
-            tagline: `Live policy crawled from ${targetUrl} and verified with Z3 SMT`,
+            tagline: `Live policy crawled from ${targetUrl} (${domainLabel}) and verified with Z3 SMT`,
             source_text: crawled.markdown,
             provenance: prov,
             v1_code: String(raw.v1_code ?? ""),
+            v1_invariants: v1Invariants,
             v2_code: String(raw.v2_code ?? ""),
             patch_summary: (raw.patch_summary as string[]) ?? [],
             exploits,
@@ -157,16 +200,26 @@ export async function POST(req: NextRequest) {
             replay_10k: replay,
             timings_ms: {
               crawl_ms: crawled.durationMs,
-              provenance_gate_ms: 1.2,
-              z3_exploit_prover_ms: exploits[0]?.solve_ms ?? 8.5,
+              provenance_gate_ms: provGateMs,
+              z3_exploit_prover_ms: z3ExploitMs,
               z3_patch_unsat_ms: pv?.solve_ms,
               replay_10k_ms: replay?.elapsed_ms,
-              total_ms: Math.round((crawled.durationMs + (exploits[0]?.solve_ms ?? 8.5) + (pv?.solve_ms ?? 0) + (replay?.elapsed_ms ?? 0)) * 100) / 100,
+              total_ms:
+                Math.round(
+                  (crawled.durationMs +
+                    provGateMs +
+                    z3ExploitMs +
+                    (pv?.solve_ms ?? 0) +
+                    (replay?.elapsed_ms ?? 0)) *
+                    100,
+                ) / 100,
             },
             stages,
           };
 
-          await persistAuditToConvex(payload);
+          const persisted = await persistAuditToConvex(payload);
+          payload.convex_audit_id = persisted.auditId;
+          payload.source_artifact_url = persisted.sourceArtifactUrl;
           return NextResponse.json(payload);
         },
       );
@@ -295,7 +348,9 @@ export async function POST(req: NextRequest) {
           stages,
         };
 
-        await persistAuditToConvex(payload);
+        const persisted = await persistAuditToConvex(payload);
+        payload.convex_audit_id = persisted.auditId;
+        payload.source_artifact_url = persisted.sourceArtifactUrl;
         return NextResponse.json(payload);
       },
     );

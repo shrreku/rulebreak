@@ -1,6 +1,5 @@
 import { v } from "convex/values";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -8,14 +7,50 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 
+function assertPublicWatchUrl(raw: string): string {
+  const trimmed = raw.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid watch URL: "${trimmed}"`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Watch URL must use http:// or https://");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.")
+  ) {
+    throw new Error(`Cannot watch private or loopback host "${host}"`);
+  }
+  return parsed.toString();
+}
+
 export const listWatches = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db
+    const rows = await ctx.db
       .query("watches")
-      .withIndex("by_active")
+      .withIndex("by_createdAt")
       .order("desc")
-      .take(30);
+      .take(20);
+
+    return await Promise.all(
+      rows.map(async (w) => ({
+        ...w,
+        snapshotUrl: w.lastSnapshotStorageId
+          ? await ctx.storage.getUrl(w.lastSnapshotStorageId)
+          : null,
+      })),
+    );
   },
 });
 
@@ -27,18 +62,42 @@ export const createWatch = mutation({
     intervalMinutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const normalizedUrl = assertPublicWatchUrl(args.url);
     const identity = await ctx.auth.getUserIdentity();
     const now = Date.now();
-    const watchId = await ctx.db.insert("watches", {
-      title: args.title,
-      url: args.url,
-      presetId: args.presetId,
-      intervalMinutes: args.intervalMinutes ?? 360,
-      active: true,
-      ownerSubject: identity?.subject,
-      lastStatus: "pending",
-      createdAt: now,
-    });
+
+    // Avoid duplicate rows for the same URL: reactivate & schedule an immediate check
+    const existing = await ctx.db
+      .query("watches")
+      .withIndex("by_url", (q) => q.eq("url", normalizedUrl))
+      .first();
+
+    let watchId = existing?._id;
+    if (existing) {
+      await ctx.db.patch("watches", existing._id, {
+        title: args.title.trim() || existing.title,
+        active: true,
+        intervalMinutes: args.intervalMinutes ?? existing.intervalMinutes,
+      });
+    } else {
+      watchId = await ctx.db.insert("watches", {
+        title: args.title.trim() || new URL(normalizedUrl).hostname,
+        url: normalizedUrl,
+        presetId: args.presetId,
+        intervalMinutes: args.intervalMinutes ?? 360,
+        active: true,
+        ownerSubject: identity?.subject,
+        lastStatus: "pending",
+        createdAt: now,
+      });
+    }
+
+    if (watchId) {
+      await ctx.scheduler.runAfter(0, internal.pipeline.runSingleWatchCheck, {
+        watchId,
+      });
+    }
+
     return watchId;
   },
 });
@@ -46,7 +105,21 @@ export const createWatch = mutation({
 export const toggleWatch = mutation({
   args: { watchId: v.id("watches"), active: v.boolean() },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.watchId, { active: args.active });
+    await ctx.db.patch("watches", args.watchId, { active: args.active });
+  },
+});
+
+export const deleteWatch = mutation({
+  args: { watchId: v.id("watches") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete("watches", args.watchId);
+  },
+});
+
+export const getWatchInternal = internalQuery({
+  args: { watchId: v.id("watches") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get("watches", args.watchId);
   },
 });
 
@@ -56,7 +129,7 @@ export const listActiveWatchesInternal = internalQuery({
     return await ctx.db
       .query("watches")
       .withIndex("by_active", (q) => q.eq("active", true))
-      .collect();
+      .take(50);
   },
 });
 
@@ -72,84 +145,28 @@ export const recordWatchCheckResult = internalMutation({
     baselineHash: v.optional(v.string()),
     summary: v.string(),
     flipsJson: v.optional(v.string()),
+    snapshotStorageId: v.optional(v.id("_storage")),
+    crawlProvider: v.optional(v.string()),
+    charCount: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.watchId, {
+    await ctx.db.patch("watches", args.watchId, {
       lastCheckedAt: Date.now(),
       lastStatus: args.status,
-      lastBaselineHash: args.baselineHash,
+      ...(args.baselineHash !== undefined
+        ? { lastBaselineHash: args.baselineHash }
+        : {}),
       lastDriftSummary: args.summary,
-      lastDriftFlipsJson: args.flipsJson,
+      ...(args.flipsJson !== undefined
+        ? { lastDriftFlipsJson: args.flipsJson }
+        : {}),
+      ...(args.snapshotStorageId !== undefined
+        ? { lastSnapshotStorageId: args.snapshotStorageId }
+        : {}),
+      ...(args.crawlProvider !== undefined
+        ? { lastCrawlProvider: args.crawlProvider }
+        : {}),
+      ...(args.charCount !== undefined ? { lastCharCount: args.charCount } : {}),
     });
-  },
-});
-
-export const runScheduledDriftChecks = internalAction({
-  args: {},
-  handler: async (ctx) => {
-    const activeWatches = await ctx.runQuery(
-      internal.watches.listActiveWatchesInternal,
-      {},
-    );
-
-    for (const watch of activeWatches) {
-      try {
-        let fetchedText = "";
-        if (process.env.FIRECRAWL_API_KEY) {
-          const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${process.env.FIRECRAWL_API_KEY}`,
-            },
-            body: JSON.stringify({ url: watch.url, formats: ["markdown"] }),
-          });
-          if (!res.ok) {
-            throw new Error(`Firecrawl status ${res.status}`);
-          }
-          const json = (await res.json()) as { data?: { markdown?: string } };
-          fetchedText = json?.data?.markdown ?? "";
-        } else {
-          const res = await fetch(watch.url);
-          if (!res.ok) {
-            throw new Error(`HTTP status ${res.status}`);
-          }
-          fetchedText = await res.text();
-        }
-
-        // Deterministic lightweight fingerprint over normalized text
-        let hash = 2166136261;
-        for (let i = 0; i < fetchedText.length; i += 1) {
-          hash ^= fetchedText.charCodeAt(i);
-          hash = Math.imul(hash, 16777619);
-        }
-        const fingerprint = (hash >>> 0).toString(16);
-
-        if (watch.lastBaselineHash && watch.lastBaselineHash === fingerprint) {
-          await ctx.runMutation(internal.watches.recordWatchCheckResult, {
-            watchId: watch._id,
-            status: "unchanged",
-            baselineHash: fingerprint,
-            summary: "No policy text drift detected on scheduled check.",
-          });
-        } else {
-          await ctx.runMutation(internal.watches.recordWatchCheckResult, {
-            watchId: watch._id,
-            status: watch.lastBaselineHash ? "drift_safe" : "unchanged",
-            baselineHash: fingerprint,
-            summary: watch.lastBaselineHash
-              ? "Policy content hash changed; queued for Z3 blast-radius diff verification."
-              : "Initial baseline snapshot captured for scheduled drift monitoring.",
-          });
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await ctx.runMutation(internal.watches.recordWatchCheckResult, {
-          watchId: watch._id,
-          status: "error",
-          summary: `Drift check error: ${message}`,
-        });
-      }
-    }
   },
 });

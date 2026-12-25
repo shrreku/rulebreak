@@ -51,6 +51,7 @@ export function DomainPresetBar({
 }: DomainPresetBarProps) {
   const [urlInput, setUrlInput] = useState("");
   const [useAnchorBrowser, setUseAnchorBrowser] = useState(false);
+  const anchorLive = anchorMode === "live_cloud";
 
   const handleUrlSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +59,7 @@ export function DomainPresetBar({
     if (!raw || isLoading) return;
     const url = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
     setUrlInput(url);
-    onAuditUrl(url, useAnchorBrowser);
+    onAuditUrl(url, anchorLive && useAnchorBrowser);
   };
 
   return (
@@ -111,27 +112,24 @@ export function DomainPresetBar({
           spellCheck={false}
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
-          placeholder="stripe.com/pricing"
+          placeholder="convex.dev/pricing"
           className="h-10 min-w-0 shrink-0 rounded-control border border-rule-strong bg-sheet px-3 font-mono text-base placeholder:text-ink-3 sm:h-9 sm:flex-1 sm:shrink sm:text-[13px]"
         />
-        <div className="flex items-center justify-between gap-4">
-          <label
-            className="flex items-center gap-2 text-[13px] text-ink-2"
-            title="Loads the page in Anchor Browser's cloud Chromium, for prices drawn by JavaScript"
-          >
-            <input
-              type="checkbox"
-              checked={useAnchorBrowser}
-              onChange={(e) => setUseAnchorBrowser(e.target.checked)}
-              className="size-4 accent-ink"
-            />
-            <span>
-              Use Anchor Browser
-              {anchorMode === "optional_unconfigured" && (
-                <span className="text-ink-3"> (no key, will fall back)</span>
-              )}
-            </span>
-          </label>
+        <div className="flex items-center justify-end gap-4">
+          {anchorLive && (
+            <label
+              className="flex items-center gap-2 text-[13px] text-ink-2"
+              title="Loads the page in Anchor Browser's cloud Chromium, for prices drawn by JavaScript"
+            >
+              <input
+                type="checkbox"
+                checked={useAnchorBrowser}
+                onChange={(e) => setUseAnchorBrowser(e.target.checked)}
+                className="size-4 accent-ink"
+              />
+              <span>Use Anchor Browser</span>
+            </label>
+          )}
           <button
             type="submit"
             disabled={isLoading || !urlInput.trim()}

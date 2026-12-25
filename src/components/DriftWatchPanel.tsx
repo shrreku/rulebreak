@@ -1,14 +1,58 @@
 "use client";
 
 import React, { useState } from "react";
+import {
+  useAction,
+  useMutation,
+  useQuery_experimental as useQuery,
+} from "convex/react";
+import { makeFunctionReference } from "convex/server";
+import { useConvexRuntime } from "@/lib/convexClient";
 import type { DriftFlipData, DriftResponseData } from "@/lib/types";
 import { money, ms, toFacts, toLedger, wordingFor } from "./format";
 import { DiffView, FactList, Sweep } from "./ui";
 
 export type DriftDirection = "regression" | "remediation";
 
+interface ConvexWatchRow {
+  _id: string;
+  title: string;
+  url: string;
+  presetId?: string;
+  intervalMinutes: number;
+  active: boolean;
+  lastCheckedAt?: number;
+  lastStatus: "pending" | "unchanged" | "drift_safe" | "drift_regression" | "error";
+  lastBaselineHash?: string;
+  lastDriftSummary?: string;
+  lastCrawlProvider?: string;
+  lastCharCount?: number;
+  snapshotUrl?: string | null;
+  createdAt: number;
+}
+
+const listWatchesRef = makeFunctionReference<"query", Record<string, never>, ConvexWatchRow[]>(
+  "watches:listWatches",
+);
+const createWatchRef = makeFunctionReference<
+  "mutation",
+  { title: string; url: string; presetId?: string; intervalMinutes?: number },
+  string
+>("watches:createWatch");
+const toggleWatchRef = makeFunctionReference<
+  "mutation",
+  { watchId: string; active: boolean },
+  null
+>("watches:toggleWatch");
+const checkWatchNowRef = makeFunctionReference<
+  "action",
+  { watchId: string },
+  { ok: boolean; status: string; summary: string }
+>("pipeline:checkWatchNow");
+
 interface DriftWatchPanelProps {
   presetId?: string;
+  auditTitle?: string;
   sourceUrl: string;
   driftTitle?: string;
   driftDescription?: string;
@@ -19,6 +63,246 @@ interface DriftWatchPanelProps {
 
 function shortLabel(label: string): string {
   return label.split(" (")[0];
+}
+
+function isRealPublicUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      (u.protocol === "https:" || u.protocol === "http:") &&
+      !u.hostname.endsWith(".example") &&
+      u.hostname !== "demo.rulebreak.dev"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function formatTimeAgo(ts?: number): string {
+  if (!ts) return "Checking baseline...";
+  const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  return `${hr}h ago`;
+}
+
+function statusPillTone(status: ConvexWatchRow["lastStatus"]): string {
+  if (status === "unchanged") return "bg-safe-wash text-safe border-safe-line";
+  if (status === "drift_regression" || status === "error")
+    return "bg-loss-wash text-loss border-loss-line";
+  if (status === "drift_safe") return "bg-inset text-ink border-rule-strong";
+  return "bg-inset text-ink-2 border-rule";
+}
+
+function statusLabel(status: ConvexWatchRow["lastStatus"]): string {
+  if (status === "unchanged") return "no drift";
+  if (status === "drift_safe") return "changed";
+  if (status === "drift_regression") return "regression";
+  if (status === "error") return "error";
+  return "checking";
+}
+
+function ConvexWatchManager({
+  defaultUrl,
+  defaultTitle,
+  presetId,
+  showForm,
+  onCloseForm,
+}: {
+  defaultUrl: string;
+  defaultTitle: string;
+  presetId?: string;
+  showForm: boolean;
+  onCloseForm: () => void;
+}) {
+  const watchesQuery = useQuery({ query: listWatchesRef, args: {} });
+  const createWatch = useMutation(createWatchRef);
+  const toggleWatch = useMutation(toggleWatchRef);
+  const checkWatchNow = useAction(checkWatchNowRef);
+
+  const [watchUrl, setWatchUrl] = useState(defaultUrl);
+  const [watchTitle, setWatchTitle] = useState(defaultTitle);
+  const [saving, setSaving] = useState(false);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [watchError, setWatchError] = useState<string | null>(null);
+
+  const handleSaveWatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = watchUrl.trim();
+    if (!raw || saving) return;
+    const normalized = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+    setSaving(true);
+    setWatchError(null);
+    try {
+      await createWatch({
+        title: watchTitle.trim() || new URL(normalized).hostname,
+        url: normalized,
+        presetId,
+        intervalMinutes: 360,
+      });
+      onCloseForm();
+    } catch (err) {
+      setWatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCheckNow = async (watchId: string) => {
+    setCheckingId(watchId);
+    setWatchError(null);
+    try {
+      await checkWatchNow({ watchId });
+    } catch (err) {
+      setWatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  const watches = watchesQuery.status === "success" ? watchesQuery.data : [];
+
+  return (
+    <div className="border-t border-rule bg-inset px-5 py-3.5 text-[13px]">
+      {showForm && (
+        <form
+          onSubmit={(e) => void handleSaveWatch(e)}
+          className="mb-3 flex flex-col gap-2 border border-rule bg-sheet p-3 sm:flex-row sm:items-end"
+        >
+          <div className="min-w-0 flex-1">
+            <label htmlFor="watch-url-input" className="block text-xs font-medium text-ink-2">
+              Live URL to watch (Convex 6h cron + Firecrawl v2 + SHA-256 snapshot)
+            </label>
+            <input
+              id="watch-url-input"
+              type="text"
+              value={watchUrl}
+              onChange={(e) => setWatchUrl(e.target.value)}
+              placeholder="https://www.convex.dev/pricing"
+              className="mt-1 h-9 w-full rounded-control border border-rule-strong bg-sheet px-2.5 font-mono text-xs"
+            />
+          </div>
+          <div className="w-full sm:w-48">
+            <label htmlFor="watch-title-input" className="block text-xs font-medium text-ink-2">
+              Label
+            </label>
+            <input
+              id="watch-title-input"
+              type="text"
+              value={watchTitle}
+              onChange={(e) => setWatchTitle(e.target.value)}
+              placeholder="Convex Pricing"
+              className="mt-1 h-9 w-full rounded-control border border-rule-strong bg-sheet px-2.5 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving || !watchUrl.trim()}
+            className="btn shrink-0 border-safe bg-safe text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
+          >
+            {saving ? "Saving..." : "Save watch to Convex"}
+          </button>
+        </form>
+      )}
+
+      {watchError && (
+        <p role="alert" className="mb-2 text-xs font-medium text-loss">
+          {watchError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
+          Active Convex Drift Watches ({watches.length})
+        </h3>
+        <span className="text-xs text-ink-3">
+          Scheduled every 6 hours via Convex crons &amp; Firecrawl v2
+        </span>
+      </div>
+
+      {watchesQuery.status === "pending" ? (
+        <p className="mt-2 text-xs text-ink-3">Loading saved watches from Convex...</p>
+      ) : watchesQuery.status === "error" ? (
+        <p className="mt-2 text-xs text-ink-3">
+          Watches query unavailable on this backend. Deploy Convex functions to enable live drift watches.
+        </p>
+      ) : watches.length === 0 ? (
+        <p className="mt-2 text-xs text-ink-2">
+          No URLs watched yet. Click <strong>Watch this URL</strong> above to lock a live Firecrawl
+          baseline snapshot in Convex Storage.
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-rule border border-rule bg-sheet">
+          {watches.map((w) => {
+            const isChecking = checkingId === w._id || w.lastStatus === "pending";
+            return (
+              <li
+                key={w._id}
+                className="flex flex-col justify-between gap-2 px-3 py-2.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-ink">{w.title}</span>
+                    <span
+                      className={`rounded-[2px] border px-1.5 py-px font-mono text-[11px] font-semibold ${statusPillTone(
+                        w.lastStatus,
+                      )}`}
+                    >
+                      {statusLabel(w.lastStatus)}
+                    </span>
+                    {w.lastBaselineHash && (
+                      <span className="font-mono text-[11px] text-ink-3">
+                        sha256:{w.lastBaselineHash.slice(0, 8)}
+                      </span>
+                    )}
+                    <span className="text-xs text-ink-3">
+                      {formatTimeAgo(w.lastCheckedAt)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[11px] text-ink-3">{w.url}</p>
+                  {w.lastDriftSummary && (
+                    <p className="mt-0.5 text-xs text-ink-2">{w.lastDriftSummary}</p>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {w.snapshotUrl && (
+                    <a
+                      href={w.snapshotUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-medium text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink"
+                    >
+                      Snapshot (.md)
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void toggleWatch({ watchId: w._id, active: !w.active })
+                    }
+                    className="btn min-h-8 px-2.5 text-xs font-medium"
+                  >
+                    {w.active ? "Active" : "Paused"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isChecking}
+                    onClick={() => void handleCheckNow(w._id)}
+                    className="btn min-h-8 border-ink bg-ink px-2.5 text-xs text-white hover:not-disabled:bg-ink-2"
+                  >
+                    {isChecking ? "Checking..." : "Check drift now"}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** One input, scored by both policy versions. */
@@ -143,6 +427,7 @@ function verdict(data: DriftResponseData, presetId?: string): React.ReactNode {
 
 export function DriftWatchPanel({
   presetId,
+  auditTitle,
   sourceUrl,
   driftTitle,
   driftDescription,
@@ -150,8 +435,16 @@ export function DriftWatchPanel({
   pending,
   onRunDrift,
 }: DriftWatchPanelProps) {
-  const [watchOpen, setWatchOpen] = useState(false);
+  const { isCloudConvexConnected } = useConvexRuntime();
+  const [watchFormOpen, setWatchFormOpen] = useState(false);
   const busy = pending !== null;
+
+  const defaultWatchUrl = isRealPublicUrl(sourceUrl)
+    ? sourceUrl
+    : "https://www.convex.dev/pricing";
+  const defaultWatchTitle = isRealPublicUrl(sourceUrl)
+    ? auditTitle || new URL(sourceUrl).hostname
+    : "Convex Pricing";
 
   return (
     <section
@@ -173,12 +466,13 @@ export function DriftWatchPanel({
           <p className="mt-0.5 text-[13px] text-ink-2">
             {presetId ? (
               <>
-                Test an edit nobody reviewed.{" "}
+                Test an edit nobody reviewed, or save a live pricing URL to Convex for 6-hour
+                Firecrawl drift monitoring.{" "}
                 {driftTitle && <span className="font-medium text-ink">{driftTitle}. </span>}
                 {driftDescription}
               </>
             ) : (
-              "Drift tests compare two versions of a sample policy. Pick a sample above to run one, or see how this page would be watched."
+              "Save this live URL to Convex Watches to lock a SHA-256 baseline snapshot and check for silent pricing or SLA edits on demand or every 6 hours."
             )}
           </p>
         </div>
@@ -206,24 +500,33 @@ export function DriftWatchPanel({
           )}
           <button
             type="button"
-            aria-expanded={watchOpen}
-            onClick={() => setWatchOpen((v) => !v)}
+            aria-expanded={watchFormOpen}
+            onClick={() => setWatchFormOpen((v) => !v)}
             className="btn"
           >
-            Watch this URL
+            {watchFormOpen ? "Hide watch form" : "Watch this URL"}
           </button>
         </div>
       </div>
 
       {busy && <Sweep />}
 
-      {watchOpen && (
-        <div className="border-t border-rule bg-inset px-5 py-3 text-[13px] text-ink-2">
-          Every 6 hours a Convex cron fetches{" "}
-          <span className="break-all font-mono text-xs text-ink">{sourceUrl}</span> with Firecrawl
-          and compares it to the saved version. This public demo does not save a watch, so nothing
-          is scheduled from this page.
-        </div>
+      {isCloudConvexConnected ? (
+        <ConvexWatchManager
+          key={defaultWatchUrl}
+          defaultUrl={defaultWatchUrl}
+          defaultTitle={defaultWatchTitle}
+          presetId={presetId}
+          showForm={watchFormOpen}
+          onCloseForm={() => setWatchFormOpen(false)}
+        />
+      ) : (
+        watchFormOpen && (
+          <div className="border-t border-rule bg-inset px-5 py-3 text-[13px] text-ink-2">
+            Set <code className="font-mono text-xs">NEXT_PUBLIC_CONVEX_URL</code> to persist live
+            drift watches and run scheduled Firecrawl v2 checks in Convex.
+          </div>
+        )
       )}
 
       {driftData && (
