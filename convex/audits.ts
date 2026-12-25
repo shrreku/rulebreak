@@ -404,3 +404,123 @@ export const ingestExternalProof = internalMutation({
     });
   },
 });
+
+/**
+ * Persists a completed Z3 SMT audit (preset or live URL) into Convex tables so
+ * `audits:listAudits` streams live updates to connected clients via `useQuery`
+ * and verbatim clauses become searchable via `clauses.search_quote`.
+ */
+export const recordCompletedAudit = mutation({
+  args: {
+    presetId: v.optional(v.string()),
+    title: v.string(),
+    domain: v.string(),
+    sourceUrl: v.string(),
+    sourceText: v.string(),
+    executionMode: v.union(
+      v.literal("live_cloud_daytona"),
+      v.literal("local_verified_z3"),
+    ),
+    crawlProvider: v.union(
+      v.literal("preset"),
+      v.literal("firecrawl_live"),
+      v.literal("anchorbrowser_live"),
+      v.literal("local_direct_http"),
+    ),
+    engineVersion: v.string(),
+    v1Code: v.string(),
+    verbatimGatePassed: v.boolean(),
+    verbatimAccuracy: v.number(),
+    totalExposurePer10kUsd: v.number(),
+    clauses: v.array(
+      v.object({
+        ruleId: v.string(),
+        title: v.string(),
+        quote: v.string(),
+        mode: v.union(v.literal("deterministic"), v.literal("escalate")),
+        section: v.string(),
+        spanStart: v.optional(v.number()),
+        spanEnd: v.optional(v.number()),
+        verified: v.boolean(),
+        mismatchReason: v.optional(v.string()),
+      }),
+    ),
+    exploits: v.array(
+      v.object({
+        exploitId: v.string(),
+        title: v.string(),
+        severity: v.union(
+          v.literal("CRITICAL"),
+          v.literal("HIGH"),
+          v.literal("MEDIUM"),
+        ),
+        z3Status: v.string(),
+        solveMs: v.number(),
+        summary: v.string(),
+        counterexampleJson: v.string(),
+        policyOutputJson: v.string(),
+        economicsJson: v.string(),
+        triggeredRules: v.array(v.string()),
+        exposurePerOrderUsd: v.number(),
+        exposurePer10kOrdersUsd: v.number(),
+        solverEngine: v.string(),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const auditId = await ctx.db.insert("audits", {
+      presetId: args.presetId,
+      title: args.title,
+      domain: args.domain,
+      sourceUrl: args.sourceUrl,
+      sourceText: args.sourceText.slice(0, 16_000),
+      status: args.exploits.length > 0 ? "exploits_found" : "verified_safe",
+      executionMode: args.executionMode,
+      crawlProvider: args.crawlProvider,
+      engineVersion: args.engineVersion,
+      v1Code: args.v1Code.slice(0, 16_000),
+      verbatimGatePassed: args.verbatimGatePassed,
+      verbatimAccuracy: args.verbatimAccuracy,
+      totalExposurePer10kUsd: args.totalExposurePer10kUsd,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    for (const c of args.clauses.slice(0, 25)) {
+      await ctx.db.insert("clauses", {
+        auditId,
+        domain: args.domain,
+        ...c,
+      });
+    }
+
+    for (const exp of args.exploits.slice(0, 10)) {
+      await ctx.db.insert("exploits", {
+        auditId,
+        ...exp,
+        createdAt: now,
+      });
+    }
+
+    await ctx.db.insert("events", {
+      auditId,
+      stage: "z3_exploit",
+      status: "completed",
+      partner:
+        args.executionMode === "live_cloud_daytona" ? "Daytona" : "RuleBreak Z3",
+      modeLabel:
+        args.executionMode === "live_cloud_daytona"
+          ? "Live Cloud Sandbox"
+          : "Local Verified Engine (Z3)",
+      durationMs: args.exploits[0]?.solveMs,
+      message:
+        args.exploits.length > 0
+          ? `Proved ${args.exploits.length} loophole(s) — max $${args.totalExposurePer10kUsd.toLocaleString()} per 10k orders`
+          : "Audit completed with zero negative-margin exploits",
+      createdAt: now,
+    });
+
+    return auditId;
+  },
+});

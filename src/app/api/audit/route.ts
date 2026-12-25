@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runLocalPythonEngine } from "@/lib/localEngine";
 import { fetchDynamicPageWithAnchorBrowser } from "@/lib/partners/anchorbrowser";
+import { persistAuditToConvex } from "@/lib/partners/convexPersist";
 import { executeWithDaytonaOrLocal } from "@/lib/partners/daytona";
 import { crawlUrlWithFirecrawlOrLocal } from "@/lib/partners/firecrawl";
 import { reportRuleBreakError, traceRuleBreakSpan } from "@/lib/partners/sentry";
@@ -164,6 +165,7 @@ export async function POST(req: NextRequest) {
             stages,
           };
 
+          await persistAuditToConvex(payload);
           return NextResponse.json(payload);
         },
       );
@@ -292,6 +294,7 @@ export async function POST(req: NextRequest) {
           stages,
         };
 
+        await persistAuditToConvex(payload);
         return NextResponse.json(payload);
       },
     );
