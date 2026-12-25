@@ -1,0 +1,9 @@
+.next
+.venv
+.git
+.pytest_cache
+__pycache__
+node_modules
+.env
+.env.local
+.convex
