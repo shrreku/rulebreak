@@ -1,111 +1,114 @@
 "use client";
 
 import React from "react";
-import { ShieldAlert, Layers, UserCheck, LogIn, Cpu } from "lucide-react";
-import type { RuntimeStatusResponse } from "@/lib/types";
+import type { PartnerMode, RuntimeStatusResponse } from "@/lib/types";
+import { ModeDot } from "./ui";
 
 interface HeaderBarProps {
   runtimeStatus: RuntimeStatusResponse | null;
+  statusFailed: boolean;
   authUser: { email: string; firstName: string | null } | null;
   workosConfigured: boolean;
   onOpenPartners: () => void;
 }
 
+const HEADER_PARTNERS = ["daytona", "firecrawl", "convex"] as const;
+
+const MODE_WORD: Record<PartnerMode, string> = {
+  live_cloud: "cloud",
+  local_verified: "local",
+  optional_unconfigured: "off",
+};
+
 export function HeaderBar({
   runtimeStatus,
+  statusFailed,
   authUser,
   workosConfigured,
   onOpenPartners,
 }: HeaderBarProps) {
-  const isAllCloud = runtimeStatus?.overallMode === "live_cloud_partner";
-  const isHybrid = runtimeStatus?.overallMode === "hybrid_cloud_local";
-
-  const badgeTone = isAllCloud
-    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-    : isHybrid
-      ? "border-sky-300 bg-sky-50 text-sky-800"
-      : "border-amber-300 bg-amber-50 text-amber-900";
-
-  const dotTone = isAllCloud
-    ? "bg-emerald-500"
-    : isHybrid
-      ? "bg-sky-500"
-      : "bg-amber-500";
+  const partners = runtimeStatus?.partners ?? [];
+  const cloudCount = partners.filter((p) => p.mode === "live_cloud").length;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#e3dfd4] bg-[#f7f6f2]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#141413] text-white shadow-xs">
-            <ShieldAlert className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold tracking-tight text-[#141413]">
-                RuleBreak
-              </h1>
-              <span className="font-mono-tech rounded border border-[#cfc9ba] bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-stone-600">
-                SMT Loophole Prover
-              </span>
-            </div>
-            <p className="text-xs text-stone-600">
-              Compile pricing, promo &amp; SLA rules → Prove loopholes in Z3 → Auto-patch UNSAT
-            </p>
-          </div>
+    <header className="sticky top-0 z-30 border-b border-rule bg-sheet">
+      <div className="mx-auto flex h-13 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <span className="text-[17px] font-bold tracking-[-0.02em]">
+            Rule
+            <span aria-hidden className="mx-px font-medium text-loss">
+              /
+            </span>
+            Break
+          </span>
+          <span className="hidden truncate text-[13px] text-ink-2 lg:inline">
+            Finds the order that breaks your pricing policy, then proves the fix
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-4 text-[13px]">
           <button
             type="button"
             onClick={onOpenPartners}
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition hover:opacity-90 ${badgeTone}`}
-            title="Inspect live vs local partner runtime status"
+            aria-haspopup="dialog"
+            title={runtimeStatus?.overallBadge}
+            className="-mx-2 flex min-h-9 items-center gap-4 rounded-control px-2 hover:bg-inset"
           >
-            <span className={`h-2 w-2 rounded-full ${dotTone}`} />
-            <Cpu className="h-3.5 w-3.5" />
-            <span>
-              {runtimeStatus
-                ? `${runtimeStatus.overallBadge}${runtimeStatus.z3Version ? ` • Z3 ${runtimeStatus.z3Version}` : ""}`
-                : "Checking Z3 Engine..."}
-            </span>
+            {runtimeStatus ? (
+              <>
+                <span className="hidden items-center gap-4 md:flex">
+                  {HEADER_PARTNERS.map((id) => {
+                    const p = partners.find((x) => x.id === id);
+                    if (!p) return null;
+                    return (
+                      <span key={id} className="flex items-center gap-1.5">
+                        <ModeDot mode={p.mode} />
+                        <span className="font-medium">{p.name}</span>
+                        <span className="text-ink-3">{MODE_WORD[p.mode]}</span>
+                      </span>
+                    );
+                  })}
+                </span>
+                <span className="font-medium underline decoration-rule-strong underline-offset-4">
+                  <span className="md:hidden">
+                    {cloudCount} of {partners.length} in cloud
+                  </span>
+                  <span className="hidden md:inline">All {partners.length} partners</span>
+                </span>
+              </>
+            ) : (
+              <span className="text-ink-3">
+                {statusFailed ? "Partner status unavailable" : "Checking partners"}
+              </span>
+            )}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenPartners}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#cfc9ba] bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
-          >
-            <Layers className="h-3.5 w-3.5 text-stone-500" />
-            <span>6-Partner Stack</span>
-          </button>
-
-          {authUser ? (
-            <a
-              href="/api/auth/signout"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-            >
-              <UserCheck className="h-3.5 w-3.5" />
-              <span>{authUser.firstName || authUser.email}</span>
-            </a>
-          ) : workosConfigured ? (
-            <a
-              href="/api/auth/signin"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>WorkOS Sign In</span>
-            </a>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenPartners}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#cfc9ba] bg-white/70 px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-white"
-              title="Public judge demo requires zero login. Add WORKOS_API_KEY + WORKOS_CLIENT_ID to enable AuthKit."
-            >
-              <LogIn className="h-3.5 w-3.5 text-stone-400" />
-              <span>Zero-Login Demo</span>
-            </button>
-          )}
+          <span className="flex items-center border-l border-rule pl-4">
+            {authUser ? (
+              <a href="/api/auth/signout" className="hover:underline">
+                <span className="hidden font-medium sm:inline">
+                  {authUser.firstName || authUser.email}
+                  {" \u00b7 "}
+                </span>
+                Sign out
+              </a>
+            ) : workosConfigured ? (
+              <a
+                href="/api/auth/signin"
+                className="font-medium hover:underline"
+                title="Optional WorkOS sign-in. The demo works without it."
+              >
+                Sign in
+              </a>
+            ) : (
+              <span
+                className="text-ink-2"
+                title="Every feature here works signed out. WorkOS sign-in appears when its keys are set."
+              >
+                No login<span className="hidden sm:inline"> needed</span>
+              </span>
+            )}
+          </span>
         </div>
       </div>
     </header>

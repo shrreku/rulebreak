@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
-import { X, CheckCircle2, Cpu, KeyRound, ExternalLink } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import type { RuntimeStatusResponse } from "@/lib/types";
+import { ModeDot } from "./ui";
 
 interface PartnerStackDrawerProps {
   open: boolean;
@@ -10,121 +11,91 @@ interface PartnerStackDrawerProps {
   runtimeStatus: RuntimeStatusResponse | null;
 }
 
-export function PartnerStackDrawer({
-  open,
-  onClose,
-  runtimeStatus,
-}: PartnerStackDrawerProps) {
-  if (!open) return null;
+export function PartnerStackDrawer({ open, onClose, runtimeStatus }: PartnerStackDrawerProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-xl flex-col border-l border-[#e3dfd4] bg-[#f7f6f2] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#e3dfd4] bg-white px-5 py-4">
+    <dialog
+      ref={ref}
+      aria-labelledby="partner-drawer-title"
+      onClose={onClose}
+      onClick={(e) => {
+        // The dialog fills its own box, so a click on the element itself is the backdrop.
+        if (e.target === ref.current) onClose();
+      }}
+      className="drawer"
+    >
+      <div className="flex h-full flex-col">
+        <div className="flex items-start justify-between gap-4 border-b border-rule px-5 py-4">
           <div>
-            <div className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Build Break Partner Telemetry
-            </div>
-            <h2 className="text-base font-semibold text-[#141413]">
-              Partner Stack &amp; Cloud Flip Checklist
+            <h2 id="partner-drawer-title" className="text-lg font-semibold">
+              Partner stack
             </h2>
+            <p className="mt-0.5 text-[13px] text-ink-2">
+              {runtimeStatus
+                ? `${runtimeStatus.overallBadge}${
+                    runtimeStatus.z3Version ? `, Z3 ${runtimeStatus.z3Version}` : ""
+                  }`
+                : "Status has not loaded."}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[#e3dfd4] p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
-            aria-label="Close partner panel"
+            aria-label="Close partner stack"
+            className="-mr-2 flex size-9 items-center justify-center rounded-control hover:bg-inset"
           >
-            <X className="h-4 w-4" />
+            <X className="size-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-            <div className="font-semibold">Zero Silent Fakes Guarantee</div>
-            <p className="mt-1 leading-relaxed text-amber-900">
-              When cloud credentials are absent locally, RuleBreak executes real Z3 SMT proofs on
-              the local Python engine and labels every run transparently as{" "}
-              <span className="font-mono-tech font-semibold">Local Verified Engine (Z3)</span>. Add
-              the env vars below to <span className="font-mono-tech">.env.local</span> to flip any
-              partner directly into Live Cloud Mode.
-            </p>
-          </div>
+        <div className="scroll-quiet flex-1 overflow-y-auto px-5 pb-8">
+          <p className="border-b border-rule py-4 text-[13px] text-ink-2">
+            Nothing here is mocked. Without a cloud key, the same Z3 proofs run on the local Python
+            engine and the run is labeled local.
+          </p>
 
-          <div className="space-y-3">
-            {runtimeStatus?.partners.map((partner) => {
-              const isLive = partner.mode === "live_cloud";
-              const isLocal = partner.mode === "local_verified";
-              return (
-                <div
-                  key={partner.id}
-                  className="rounded-xl border border-[#e3dfd4] bg-white p-4 shadow-2xs"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#141413]">
-                          {partner.name}
-                        </span>
-                        <a
-                          href={partner.docsUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-stone-400 hover:text-stone-700"
-                          title={`${partner.name} docs`}
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                      <p className="mt-0.5 text-xs text-stone-600">{partner.role}</p>
-                    </div>
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                        isLive
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                          : isLocal
-                            ? "border-amber-300 bg-amber-50 text-amber-900"
-                            : "border-stone-200 bg-stone-100 text-stone-600"
-                      }`}
-                    >
-                      {isLive ? (
-                        <CheckCircle2 className="h-3 w-3" />
-                      ) : (
-                        <Cpu className="h-3 w-3" />
-                      )}
-                      {partner.badgeText}
-                    </span>
-                  </div>
-
-                  <p className="mt-2.5 text-xs leading-relaxed text-stone-600">
-                    {partner.note}
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <KeyRound className="h-3 w-3 text-stone-400" />
-                    {partner.envVars.map((envName) => {
-                      const set = partner.configuredEnvVars.includes(envName);
-                      return (
-                        <span
-                          key={envName}
-                          className={`font-mono-tech rounded border px-1.5 py-0.5 text-[10px] ${
-                            set
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                              : "border-[#e3dfd4] bg-[#f7f6f2] text-stone-600"
-                          }`}
-                        >
-                          {set ? "✓ " : ""}
-                          {envName}
-                        </span>
-                      );
-                    })}
-                  </div>
+          <ul>
+            {runtimeStatus?.partners.map((partner) => (
+              <li key={partner.id} className="border-b border-rule py-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <a
+                    href={partner.docsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[15px] font-semibold underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
+                  >
+                    {partner.name}
+                  </a>
+                  <span className="flex items-center gap-2 text-[13px] font-medium">
+                    <ModeDot mode={partner.mode} />
+                    {partner.badgeText}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
+                <p className="mt-1 text-[13px]">{partner.role}</p>
+                <p className="mt-1 text-[13px] text-ink-2">{partner.note}</p>
+                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                  {partner.envVars.map((name) => {
+                    const set = partner.configuredEnvVars.includes(name);
+                    return (
+                      <li key={name} className={set ? "text-ink" : "text-ink-3"}>
+                        {name} <span className="font-sans">{set ? "set" : "not set"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

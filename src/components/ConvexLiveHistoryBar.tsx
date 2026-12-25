@@ -1,10 +1,13 @@
 "use client";
 
-import React from "react";
-import { useQuery } from "convex/react";
+import React, { useEffect, useState } from "react";
+// The object form reports a missing function as state; plain useQuery would throw
+// and take the whole page down with it.
+import { useQuery_experimental as useQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
-import { Database, Radio } from "lucide-react";
 import { useConvexRuntime } from "@/lib/convexClient";
+import { money } from "./format";
+import { ModeDot } from "./ui";
 
 interface ConvexAuditRow {
   _id: string;
@@ -18,42 +21,97 @@ const listAuditsRef = makeFunctionReference<"query", { limit?: number }, ConvexA
   "audits:listAudits",
 );
 
-function LiveConvexAuditFeed() {
-  const audits = useQuery(listAuditsRef, { limit: 5 });
+const LIMIT = 5;
+
+function isLoopback(url: string | null): boolean {
+  if (!url) return false;
+  try {
+    return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function Strip({
+  mode,
+  label,
+  children,
+}: {
+  mode: "live_cloud" | "local_verified";
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-label="Audit history"
+      className="flex flex-col gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex-row sm:items-baseline"
+    >
+      <span className="flex shrink-0 items-center gap-2 font-medium text-ink">
+        <ModeDot mode={mode} />
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
+function LiveConvexAuditFeed({ local }: { local: boolean }) {
+  const result = useQuery({ query: listAuditsRef, args: { limit: LIMIT } });
+  const pending = result.status === "pending";
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs text-emerald-900">
-      <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-600" />
-      <span className="font-medium">Convex Reactive Stream Live</span>
-      <span className="text-emerald-700">•</span>
-      <span className="font-mono-tech text-[11px]">
-        {audits === undefined
-          ? "Subscribing via useQuery(audits:listAudits)..."
-          : `${audits.length} persisted cloud audit${audits.length === 1 ? "" : "s"}`}
-      </span>
-    </div>
+    <Strip
+      mode={local ? "local_verified" : "live_cloud"}
+      label={local ? "Convex history, local dev backend" : "Convex history, live from cloud"}
+    >
+      {result.status === "pending" ? (
+        slow ? (
+          "The Convex backend is not answering. Audits above still run."
+        ) : (
+          "Subscribing"
+        )
+      ) : result.status === "error" ? (
+        <>
+          The history query is not deployed to this backend. Push it with{" "}
+          <code className="font-mono text-xs">npx convex dev</code>. Audits above still run.
+        </>
+      ) : result.data.length === 0 ? (
+        "Subscribed. No audits saved yet; new ones appear here without a refresh."
+      ) : (
+        <ul className="flex flex-wrap gap-x-6 gap-y-1">
+          {result.data.map((a) => (
+            <li key={a._id}>
+              <span className="text-ink">{a.title}</span>{" "}
+              <span className="font-mono text-xs tabular-nums">
+                {money(a.totalExposurePer10kUsd, 0)} per 10k
+              </span>{" "}
+              <span className="text-ink-3">{a.status}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Strip>
   );
 }
 
 export function ConvexLiveHistoryBar() {
-  const { isCloudConvexConnected } = useConvexRuntime();
+  const { isCloudConvexConnected: hasClient, convexUrl } = useConvexRuntime();
 
-  if (isCloudConvexConnected) {
-    return <LiveConvexAuditFeed />;
+  if (hasClient) {
+    return <LiveConvexAuditFeed local={isLoopback(convexUrl)} />;
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#e3dfd4] bg-white px-3 py-1.5 text-xs text-stone-600">
-      <Database className="h-3.5 w-3.5 text-amber-600" />
-      <span className="font-medium text-stone-800">Convex Schema &amp; Crons Ready</span>
-      <span className="text-stone-400">•</span>
-      <span>
-        Running zero-key local Z3 mode. Bind{" "}
-        <code className="font-mono-tech rounded bg-[#f1efe9] px-1 py-0.5 text-[11px]">
-          NEXT_PUBLIC_CONVEX_URL
-        </code>{" "}
-        via <code className="font-mono-tech">npx convex dev</code> for live cloud sync.
-      </span>
-    </div>
+    <Strip mode="local_verified" label="Convex history is off">
+      Set <code className="font-mono text-xs">NEXT_PUBLIC_CONVEX_URL</code> with{" "}
+      <code className="font-mono text-xs">npx convex dev</code> to turn it on. Audits still run.
+    </Strip>
   );
 }

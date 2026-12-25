@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import "./globals.css";
 
 export default function GlobalError({
   error,
@@ -16,19 +17,16 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body className="flex min-h-screen items-center justify-center bg-[#f7f6f2] p-6 text-[#141413]">
-        <div className="max-w-lg rounded-xl border border-red-200 bg-white p-6 shadow-sm">
-          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-red-700">
-            RuleBreak Runtime Error Captured
-          </div>
-          <h2 className="mt-2 text-lg font-semibold">Something broke during verification</h2>
-          <p className="mt-2 text-sm text-stone-600">{error.message}</p>
+      <body className="flex min-h-screen items-center justify-center p-6">
+        <div className="sheet max-w-lg border-t-[3px] border-t-loss p-6">
+          <h1 className="text-xl font-semibold">RuleBreak stopped unexpectedly</h1>
+          <p className="mt-2 break-words text-ink-2">{error.message}</p>
           <button
             type="button"
             onClick={() => reset()}
-            className="mt-4 rounded-lg bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-stone-800"
+            className="btn mt-5 border-ink bg-ink text-white hover:bg-ink-2"
           >
-            Reload Workspace
+            Reload the workbench
           </button>
         </div>
       </body>

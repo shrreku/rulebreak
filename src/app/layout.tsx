@@ -1,24 +1,39 @@
-import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
 import "./globals.css";
 import { RuleBreakConvexProvider } from "@/lib/convexClient";
 
-const inter = Inter({
+// Sans runs the interface, serif is reserved for quoted policy text,
+// mono for values that came out of the solver.
+const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plex-sans",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const plexSerif = IBM_Plex_Serif({
   subsets: ["latin"],
-  variable: "--font-mono",
+  weight: ["400", "600"],
+  variable: "--font-plex-serif",
+  display: "swap",
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-plex-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "RuleBreak — Live Pricing, Promo & Policy Loophole Prover",
+  title: "RuleBreak: find the order that breaks your pricing policy",
   description:
-    "Paste any pricing page, promo terms, carrier rate card, or SLA URL. Compiles rules with exact verbatim citations, proves money-losing loopholes via Z3 SMT, and auto-patches with an UNSAT proof.",
+    "Paste a pricing page, promo terms, carrier rate card, or SLA URL. RuleBreak cites each rule character for character, uses Z3 to prove which order loses money, then patches the policy and proves the fix.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -27,8 +42,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen antialiased">
+    <html
+      lang="en"
+      className={`${plexSans.variable} ${plexSerif.variable} ${plexMono.variable}`}
+    >
+      <body className="min-h-screen">
         <RuleBreakConvexProvider>{children}</RuleBreakConvexProvider>
       </body>
     </html>

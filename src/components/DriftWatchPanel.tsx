@@ -1,15 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  GitCompareArrows,
-  AlertTriangle,
-  CheckCircle2,
-  Loader2,
-  BellRing,
-  Clock,
-} from "lucide-react";
-import type { DriftResponseData } from "@/lib/types";
+import type { DriftFlipData, DriftResponseData } from "@/lib/types";
+import { money, ms, toFacts, toLedger, wordingFor } from "./format";
+import { DiffView, FactList, Sweep } from "./ui";
+
+export type DriftDirection = "regression" | "remediation";
 
 interface DriftWatchPanelProps {
   presetId?: string;
@@ -17,8 +13,132 @@ interface DriftWatchPanelProps {
   driftTitle?: string;
   driftDescription?: string;
   driftData: DriftResponseData | null;
-  isLoading: boolean;
-  onRunDrift: (direction: "regression" | "remediation") => void;
+  pending: DriftDirection | null;
+  onRunDrift: (direction: DriftDirection) => void;
+}
+
+function shortLabel(label: string): string {
+  return label.split(" (")[0];
+}
+
+/** One input, scored by both policy versions. */
+function FlipCard({
+  flip,
+  baseline,
+  candidate,
+  presetId,
+}: {
+  flip: DriftFlipData;
+  baseline: string;
+  candidate: string;
+  presetId?: string;
+}) {
+  const { unit, units } = wordingFor(presetId);
+  const from = toLedger(flip.v1_economics);
+  const to = toLedger(flip.v2_economics);
+  const toByKey = new Map(to.lines.map((l) => [l.key, l.value]));
+  const reopened = flip.flip_type === "SAFE_TO_EXPLOITABLE";
+  const closed = flip.flip_type === "EXPLOITABLE_TO_SAFE";
+  const good = "text-safe";
+  const bad = "text-loss";
+
+  return (
+    <div>
+      <table className="w-full text-[13px]">
+        <caption className="pb-1 text-left font-semibold">
+          The same {unit}, scored by both versions
+        </caption>
+        <thead>
+          <tr className="border-y border-ink text-right">
+            <th scope="col" className="py-1 text-left font-medium text-ink-3">
+              <span className="sr-only">Line</span>
+            </th>
+            <th scope="col" className="py-1 pl-4 font-semibold">
+              {shortLabel(baseline)}
+            </th>
+            <th scope="col" className="py-1 pl-4 font-semibold">
+              {shortLabel(candidate)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {from.lines.map((l) => {
+            const next = toByKey.get(l.key) ?? "";
+            const changed = next !== l.value;
+            return (
+              <tr key={l.key} className={`border-b border-rule ${changed ? "" : "text-ink-3"}`}>
+                <th scope="row" className="py-[5px] text-left font-normal">
+                  {l.label}
+                </th>
+                <td className="py-[5px] pl-4 text-right font-mono tabular-nums">{l.value}</td>
+                <td
+                  className={`py-[5px] pl-4 text-right font-mono tabular-nums ${changed ? "font-semibold" : ""}`}
+                >
+                  {next}
+                </td>
+              </tr>
+            );
+          })}
+          <tr className="font-semibold">
+            <th scope="row" className="pt-2 text-left">
+              {to.totalLabel}
+            </th>
+            <td
+              className={`pl-4 pt-2 text-right font-mono text-base tabular-nums ${closed ? bad : reopened ? good : ""}`}
+            >
+              {money(from.total)}
+            </td>
+            <td
+              className={`pl-4 pt-2 text-right font-mono text-base tabular-nums ${closed ? good : reopened ? bad : ""}`}
+            >
+              {money(to.total)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-3 text-[13px] text-ink-2">
+        {flip.exposure_delta_per_10k_usd >= 0 ? "Added exposure" : "Removed exposure"} if 10,000{" "}
+        {units} did the same:{" "}
+        <span className="font-mono font-medium tabular-nums text-ink">
+          {money(Math.abs(flip.exposure_delta_per_10k_usd), 0)}
+        </span>
+      </p>
+      <details className="group mt-3">
+        <summary className="text-[13px] font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink">
+          Exact input Z3 used
+        </summary>
+        <div className="mt-2 border-t border-ink">
+          <FactList facts={toFacts(flip.counterexample_input)} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function verdict(data: DriftResponseData, presetId?: string): React.ReactNode {
+  const { unit } = wordingFor(presetId);
+  const flip = data.drift_proof.flips[0];
+  if (!flip) {
+    return data.drift_proof.mathematically_equivalent
+      ? "Both versions behave the same for every input."
+      : "No input changed between safe and exploitable.";
+  }
+  const amount = money(Math.abs(flip.exposure_delta_per_order_usd));
+  if (flip.flip_type === "SAFE_TO_EXPLOITABLE") {
+    return (
+      <>
+        This edit reopens a loophole: <span className="text-loss">{amount} per {unit}</span>
+      </>
+    );
+  }
+  if (flip.flip_type === "EXPLOITABLE_TO_SAFE") {
+    return (
+      <>
+        The fix closes the loophole: <span className="text-safe">{amount} per {unit}</span> kept
+      </>
+    );
+  }
+  return `The edit moves the numbers by ${amount} per ${unit}`;
 }
 
 export function DriftWatchPanel({
@@ -27,172 +147,119 @@ export function DriftWatchPanel({
   driftTitle,
   driftDescription,
   driftData,
-  isLoading,
+  pending,
   onRunDrift,
 }: DriftWatchPanelProps) {
-  const [watchArmed, setWatchArmed] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
+  const busy = pending !== null;
 
   return (
-    <section className="rounded-xl border border-[#e3dfd4] bg-white shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e3dfd4] px-4 py-3.5">
-        <div>
-          <div className="flex items-center gap-2">
-            <GitCompareArrows className="h-4 w-4 text-stone-700" />
-            <h2 className="text-sm font-semibold text-[#141413]">
-              Step 5 • Policy Drift Watch (Z3 Blast-Radius Diff)
-            </h2>
-            <span className="font-mono-tech rounded border border-[#cfc9ba] bg-[#f7f6f2] px-2 py-0.5 text-[10px] font-medium text-stone-600">
-              Convex Crons (6h) + Firecrawl
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-stone-600">
-            {driftDescription ||
-              "Compare two policy versions in Z3 and prove exact concrete counterexamples that flipped from SAFE → EXPLOITABLE (or vice versa)."}
+    <section
+      aria-label="Policy drift watch"
+      aria-busy={busy}
+      className={`sheet ${
+        driftData
+          ? driftData.drift_proof.safe_to_exploitable_regression
+            ? "border-t-[3px] border-t-loss"
+            : "border-t-[3px] border-t-safe"
+          : ""
+      }`}
+    >
+      <div className="flex flex-col justify-between gap-x-8 gap-y-4 px-5 py-4 lg:flex-row lg:items-center">
+        <div className="max-w-[72ch]">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">
+            Would you notice if the policy changed?
+          </h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">
+            {presetId ? (
+              <>
+                Test an edit nobody reviewed.{" "}
+                {driftTitle && <span className="font-medium text-ink">{driftTitle}. </span>}
+                {driftDescription}
+              </>
+            ) : (
+              "Drift tests compare two versions of a sample policy. Pick a sample above to run one, or see how this page would be watched."
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           {presetId && (
             <>
               <button
                 type="button"
-                disabled={isLoading}
+                disabled={busy}
                 onClick={() => onRunDrift("regression")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-900 transition hover:bg-red-100 disabled:opacity-50"
+                className="btn border-ink bg-ink text-white hover:not-disabled:bg-ink-2"
               >
-                {isLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                )}
-                <span>Simulate Silent Edit (SAFE → EXPLOITABLE)</span>
+                {pending === "regression" ? "Comparing versions" : "Test the silent edit"}
               </button>
-
               <button
                 type="button"
-                disabled={isLoading}
+                disabled={busy}
                 onClick={() => onRunDrift("remediation")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
+                className="btn"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Diff v1 → v2 Fix</span>
+                {pending === "remediation" ? "Comparing versions" : "Compare v1 to the fix"}
               </button>
             </>
           )}
-
           <button
             type="button"
-            onClick={() => setWatchArmed((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-              watchArmed
-                ? "border-emerald-400 bg-emerald-600 text-white"
-                : "border-[#cfc9ba] bg-[#141413] text-white hover:bg-stone-800"
-            }`}
+            aria-expanded={watchOpen}
+            onClick={() => setWatchOpen((v) => !v)}
+            className="btn"
           >
-            <BellRing className="h-3.5 w-3.5" />
-            <span>{watchArmed ? "Watch Armed (6h Cron)" : "Arm URL Drift Watch"}</span>
+            Watch this URL
           </button>
         </div>
       </div>
 
-      {watchArmed && (
-        <div className="border-b border-emerald-200 bg-emerald-50/70 px-4 py-2 text-xs text-emerald-900">
-          Monitoring <span className="font-mono-tech font-semibold">{sourceUrl}</span> every 6 hours
-          via <code className="font-mono-tech">convex/crons.ts</code> → Firecrawl snapshot hash +
-          Z3 blast-radius diff.
+      {busy && <Sweep />}
+
+      {watchOpen && (
+        <div className="border-t border-rule bg-inset px-5 py-3 text-[13px] text-ink-2">
+          Every 6 hours a Convex cron fetches{" "}
+          <span className="break-all font-mono text-xs text-ink">{sourceUrl}</span> with Firecrawl
+          and compares it to the saved version. This public demo does not save a watch, so nothing
+          is scheduled from this page.
         </div>
       )}
 
-      {!driftData ? (
-        <div className="p-4 text-xs text-stone-600">
-          Click{" "}
-          <strong className="text-stone-900">
-            Simulate Silent Edit ({driftTitle || "Vendor Edit"})
-          </strong>{" "}
-          to run Z3 blast-radius diffing and extract the exact concrete counterexample that flips
-          from <span className="font-mono-tech font-semibold text-emerald-700">SAFE</span> to{" "}
-          <span className="font-mono-tech font-semibold text-red-700">EXPLOITABLE</span>.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2">
-          {/* Left: Policy Text Diff */}
-          <div className="rounded-lg border border-[#e3dfd4] bg-[#141413] p-3.5 text-stone-100">
-            <div className="mb-2 flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-wider text-stone-400">
-              <span>
-                {driftData.baseline_label} → {driftData.candidate_label}
-              </span>
-              <span className="inline-flex items-center gap-1 text-stone-300">
-                <Clock className="h-3 w-3" />
-                {driftData.drift_proof.solve_ms.toFixed(2)} ms
-              </span>
-            </div>
-            <pre className="max-h-64 overflow-auto font-mono-tech text-[11px] leading-5">
-              {driftData.policy_text_diff.split("\n").map((line, i) => {
-                const cls = line.startsWith("+") && !line.startsWith("+++")
-                  ? "bg-red-950/70 text-red-200"
-                  : line.startsWith("-") && !line.startsWith("---")
-                    ? "bg-emerald-950/70 text-emerald-200"
-                    : "text-stone-400";
-                return (
-                  <div key={i} className={`px-1 ${cls}`}>
-                    {line || " "}
-                  </div>
-                );
-              })}
-            </pre>
+      {driftData && (
+        <div key={driftData.direction} className="settle border-t border-rule px-5 py-4">
+          <div className="flex flex-col justify-between gap-x-8 gap-y-1 sm:flex-row sm:items-baseline">
+            <h3 role="status" className="text-xl font-semibold tracking-[-0.015em] text-balance">
+              {verdict(driftData, presetId)}
+            </h3>
+            <span className="shrink-0 text-xs text-ink-3">
+              {driftData.execution_badge}, {ms(driftData.drift_proof.solve_ms)}
+            </span>
           </div>
 
-          {/* Right: Z3 Flip Counterexamples */}
-          <div className="space-y-3">
-            {driftData.drift_proof.flips.map((flip, idx) => {
-              const isRegression = flip.flip_type === "SAFE_TO_EXPLOITABLE";
-              return (
-                <div
-                  key={idx}
-                  className={`rounded-lg border p-3.5 ${
-                    isRegression
-                      ? "border-red-300 bg-red-50/70"
-                      : "border-emerald-300 bg-emerald-50/70"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`font-mono-tech text-[11px] font-bold uppercase tracking-wider ${
-                        isRegression ? "text-[#c81e1e]" : "text-[#047857]"
-                      }`}
-                    >
-                      {isRegression
-                        ? "REGRESSION PROVEN: SAFE → EXPLOITABLE"
-                        : "REMEDIATION PROVEN: EXPLOITABLE → SAFE"}
-                    </span>
-                    <span className="font-mono-tech rounded bg-white px-2 py-0.5 text-[11px] font-bold text-[#141413] ring-1 ring-stone-200">
-                      Δ{" "}
-                      {flip.exposure_delta_per_10k_usd >= 0 ? "+" : "-"}$
-                      {Math.abs(flip.exposure_delta_per_10k_usd).toLocaleString("en-US", {
-                        maximumFractionDigits: 0,
-                      })}{" "}
-                      / 10k
-                    </span>
-                  </div>
-
-                  <p className="mt-1.5 text-xs leading-relaxed text-stone-800">
-                    {flip.explanation}
-                  </p>
-
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                    {Object.entries(flip.counterexample_input).map(([k, v]) => (
-                      <div
-                        key={k}
-                        className="flex items-center justify-between rounded border border-stone-200/80 bg-white px-2 py-1 font-mono-tech text-[10px]"
-                      >
-                        <span className="truncate text-stone-500">{k}</span>
-                        <span className="font-semibold text-[#141413]">{String(v)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="mt-4 grid gap-x-8 gap-y-6 lg:grid-cols-[1.35fr_1fr]">
+            <div className="min-w-0">
+              <h4 className="pb-1 text-[13px] font-semibold">
+                {driftData.baseline_label} to {shortLabel(driftData.candidate_label)}
+              </h4>
+              <DiffView
+                prose
+                diff={driftData.policy_text_diff}
+                added={driftData.direction === "regression" ? "loss" : "safe"}
+                label="Policy text changes"
+              />
+            </div>
+            <div className="min-w-0 space-y-6">
+              {driftData.drift_proof.flips.map((flip, i) => (
+                <FlipCard
+                  key={i}
+                  flip={flip}
+                  baseline={driftData.baseline_label}
+                  candidate={driftData.candidate_label}
+                  presetId={presetId}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}
