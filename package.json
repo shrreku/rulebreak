@@ -1,0 +1,39 @@
+{
+  "name": "rulebreak",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RuleBreak — Live Pricing, Promo, Carrier Surcharge & SLA Loophole Prover powered by Convex, Z3 SMT, Firecrawl, Daytona, Anchor Browser, WorkOS, and Sentry.",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test:ts": "vitest run",
+    "test:py": ".venv/bin/pytest engine/tests -v",
+    "preflight": "python3 /Users/shreyashkumar/coding/projects/rsi-engine/kit/rsi.py preflight engine --strict",
+    "convex:dev": "convex dev",
+    "convex:deploy": "convex deploy"
+  },
+  "dependencies": {
+    "@daytonaio/sdk": "^0.105.0",
+    "@mendable/firecrawl-js": "^1.29.0",
+    "@sentry/nextjs": "^9.12.0",
+    "@workos-inc/node": "^7.45.0",
+    "anchorbrowser": "^0.4.0",
+    "convex": "^1.24.0",
+    "lucide-react": "^0.487.0",
+    "next": "^15.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
