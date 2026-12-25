@@ -13,7 +13,7 @@
 - **Auth:** WorkOS
 - **AI models:** none
 - **Started:** 2026-12-25T10:48:36Z
-- **Last updated:** 2026-12-25T17:31:50Z
+- **Last updated:** 2026-12-25T17:52:04Z
 
 ## Partner evidence
 
@@ -40,3 +40,6 @@ Upgraded to `@daytona/sdk` v2.19.0 and wired full remote Python + Z3 SMT executi
 
 ### 2026-12-25 - 56fd55c
 Upgraded `@mendable/firecrawl-js` from v1 to v4.61.0 and migrated Convex actions/watches to Firecrawl `/v2/scrape` after live smoke testing caught a `410 Gone` on `/v1/scrape`. Verified live end-to-end Firecrawl v2 + Daytona Cloud Sandbox execution crawling a live pricing URL (`13,496` chars in `1,232 ms`, `8/8` verbatim clause citations verified, `4/4 UNSAT` in `6.89 ms` inside Daytona Cloud, `4.71 s` total wall time), and published the repository to GitHub (`src/lib/partners/firecrawl.ts`, `convex/pipeline.ts`, `convex/watches.ts`).
+
+### 2026-12-25 - 17bc9d9
+Redesigned the frontend with Claude Opus 5.6 as a forensic proof workbench. The page now opens on the proven loss ("One order loses $125.00") beside the verbatim policy text, with the solver's exact input, a line-by-line ledger, and jumps from each clause ID to its highlighted span. Auto-patch shows every invariant going from SAT to UNSAT, the 10,000-order replay, and the patched policy text; Policy Drift scores one input under both versions. Partner modes sit in one header control and a five-stage rail. Live URL results are now labeled as modeled, loopback Convex is labeled local, and "Watch this URL" states that the public demo saves no watch. Verified with clean `tsc --noEmit`, 8/8 Vitest tests, a warning-free `next build`, and scripted Chrome runs of the production build from 360 px to 1440 px with no console errors (`src/app/page.tsx`, `src/app/globals.css`, `src/components/`).
