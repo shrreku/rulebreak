@@ -5,6 +5,7 @@ import { reportRuleBreakError, traceRuleBreakSpan } from "@/lib/partners/sentry"
 import type { PatchResponseData } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {

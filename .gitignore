@@ -6,6 +6,7 @@ tsconfig.tsbuildinfo
 .env
 .env.local
 .convex/
+.vercel/
 .venv/
 __pycache__/
 .pytest_cache/

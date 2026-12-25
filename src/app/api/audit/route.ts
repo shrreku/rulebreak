@@ -8,6 +8,7 @@ import { reportRuleBreakError, traceRuleBreakSpan } from "@/lib/partners/sentry"
 import type { AuditResponseData, PipelineStageTelemetry } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 interface AuditRequestBody {
   presetId?: string;
