@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Compiles pricing, promo, carrier surcharge, and SLA policies with character-exact verbatim citations, proves money-losing loopholes via Z3 SMT, auto-patches with universal UNSAT proofs, and replays 10,000 orders to quantify dollar exposure and drift regressions.
 - **Live app:** not deployed
-- **Repo:** none
+- **Repo:** https://github.com/shrreku/rulebreak
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** none
@@ -13,13 +13,13 @@
 - **Auth:** WorkOS
 - **AI models:** none
 - **Started:** 2026-12-25T10:48:36Z
-- **Last updated:** 2026-12-25T17:17:54Z
+- **Last updated:** 2026-12-25T17:31:50Z
 
 ## Partner evidence
 
 - **Convex:** reactive audit schema, `searchIndex` over verbatim clauses, `ctx.scheduler` multi-stage pipeline, 6-hour Policy Drift Watch crons, file storage, HTTP proof webhooks, and `useQuery` client provider (`convex/schema.ts`, `convex/audits.ts`, `convex/pipeline.ts`, `convex/watches.ts`, `convex/crons.ts`, `convex/http.ts`, `src/lib/convexClient.tsx`, `src/components/ConvexLiveHistoryBar.tsx`)
 - **WorkOS:** optional AuthKit JWT config and sign-in/callback routes for saving private Policy Drift Watches; public demo remains zero-login when `WORKOS_API_KEY` and `WORKOS_CLIENT_ID` are unset (`convex/auth.config.ts`, `src/lib/partners/workos.ts`, `src/app/api/auth/[...auth]/route.ts`)
-- **Firecrawl:** live URL-to-Markdown policy scraping in Next.js API routes and Convex actions/crons, with explicit local HTTP fallback telemetry when `FIRECRAWL_API_KEY` is unset (`src/lib/partners/firecrawl.ts`, `convex/pipeline.ts`, `convex/watches.ts`)
+- **Firecrawl:** live URL-to-Markdown policy scraping via `@mendable/firecrawl-js` v4 (`/v2/scrape`) in Next.js API routes and Convex actions/crons, with explicit local HTTP fallback telemetry when `FIRECRAWL_API_KEY` is unset (`src/lib/partners/firecrawl.ts`, `convex/pipeline.ts`, `convex/watches.ts`)
 - **Daytona:** remote Python + Z3 SMT cloud sandbox execution via `@daytona/sdk` (`daytona.v0`) that provisions/reuses a labeled sandbox, syncs `engine/rulebreak_engine/*.py`, installs `z3-solver`, and runs full SAT exploit proofs, 4/4 UNSAT patches, 10k shadow replays, and Policy Drift diffs in Daytona Cloud; falls back transparently to local Z3 when `DAYTONA_API_KEY` is unset (`src/lib/partners/daytona.ts`, `convex/pipeline.ts`, `next.config.ts`)
 - **Sentry:** Next.js 15 instrumentation (`register`, `onRequestError`), client tracing, global error boundary, and API span/exception helpers active when `SENTRY_DSN` is set (`src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/app/global-error.tsx`, `src/lib/partners/sentry.ts`, `next.config.ts`)
 - **Anchor Browser:** optional cloud Chromium fetcher for JS-rendered pricing pages via `anchorbrowser` SDK and `api.anchorbrowser.io`, with explicit fallback telemetry when `ANCHORBROWSER_API_KEY` is unset (`src/lib/partners/anchorbrowser.ts`, `convex/pipeline.ts`)
@@ -37,3 +37,6 @@ Shipped the Next.js 15 App Router zero-login interactive frontend, API routes (`
 
 ### 2026-12-25 - 46f8f8e
 Upgraded to `@daytona/sdk` v2.19.0 and wired full remote Python + Z3 SMT execution inside a warm labeled Daytona Cloud Sandbox across `/api/audit`, `/api/patch`, `/api/drift`, and `/api/presets` (with `outputFileTracingIncludes` bundling `engine/rulebreak_engine/**/*.py` for serverless deploys). Verified live end-to-end cloud sandbox execution (`z3-5.5.0` proving the `-$125.00` e-commerce exploit, `4/4 UNSAT` + `$82,063.03` 10k-order replay in 1.11s warm, and Policy Drift regression in 0.74s warm), plus honest loopback detection labeling local anonymous Convex dev backends separately from cloud deployments (`src/lib/partners/daytona.ts`, `src/lib/partners/config.ts`, `src/app/api/`, `convex/pipeline.ts`, `next.config.ts`).
+
+### 2026-12-25 - 56fd55c
+Upgraded `@mendable/firecrawl-js` from v1 to v4.61.0 and migrated Convex actions/watches to Firecrawl `/v2/scrape` after live smoke testing caught a `410 Gone` on `/v1/scrape`. Verified live end-to-end Firecrawl v2 + Daytona Cloud Sandbox execution crawling a live pricing URL (`13,496` chars in `1,232 ms`, `8/8` verbatim clause citations verified, `4/4 UNSAT` in `6.89 ms` inside Daytona Cloud, `4.71 s` total wall time), and published the repository to GitHub (`src/lib/partners/firecrawl.ts`, `convex/pipeline.ts`, `convex/watches.ts`).
