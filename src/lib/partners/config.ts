@@ -35,10 +35,25 @@ export function readPartnerEnv(): PartnerEnvConfig {
   };
 }
 
+function isLoopbackUrl(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    return (
+      u.hostname === "127.0.0.1" ||
+      u.hostname === "localhost" ||
+      u.hostname === "::1"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function buildPartnerStatusList(
   env: PartnerEnvConfig = readPartnerEnv(),
 ): PartnerStatusItem[] {
-  const convexLive = Boolean(env.convexUrl);
+  const convexLocalDev = Boolean(env.convexUrl) && isLoopbackUrl(env.convexUrl);
+  const convexLive = Boolean(env.convexUrl) && !convexLocalDev;
   const firecrawlLive = Boolean(env.firecrawlApiKey);
   const daytonaLive = Boolean(env.daytonaApiKey);
   const anchorLive = Boolean(env.anchorBrowserApiKey);
@@ -51,7 +66,11 @@ export function buildPartnerStatusList(
       name: "Convex",
       role: "Reactive pipeline state, verbatim clause searchIndex, crons & storage",
       mode: convexLive ? "live_cloud" : "local_verified",
-      badgeText: convexLive ? "Live Cloud Partner" : "Local Reactive Store",
+      badgeText: convexLive
+        ? "Live Cloud Partner"
+        : convexLocalDev
+          ? "Local Convex Backend"
+          : "Local Reactive Store",
       envVars: ["NEXT_PUBLIC_CONVEX_URL", "CONVEX_DEPLOYMENT"],
       configuredEnvVars: [
         ...(env.convexUrl ? ["NEXT_PUBLIC_CONVEX_URL"] : []),
@@ -59,8 +78,10 @@ export function buildPartnerStatusList(
       ],
       docsUrl: "https://docs.convex.dev",
       note: convexLive
-        ? "Connected to live Convex reactive deployment via ConvexReactClient."
-        : "Convex schema, crons, searchIndex & actions are ready in convex/. Run `npx convex dev` to bind NEXT_PUBLIC_CONVEX_URL.",
+        ? "Connected to live Convex cloud deployment via ConvexReactClient."
+        : convexLocalDev
+          ? "Connected to local anonymous Convex dev backend (127.0.0.1). Run `npx convex deploy` with a Convex account to bind a public *.convex.cloud deployment."
+          : "Convex schema, crons, searchIndex & actions are ready in convex/. Run `npx convex dev` to bind NEXT_PUBLIC_CONVEX_URL.",
     },
     {
       id: "daytona",

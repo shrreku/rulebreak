@@ -23,11 +23,19 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "test_hallucination") {
       const presetId = body.presetId || "ecommerce_promo";
-      const data = await runLocalPythonEngine<Record<string, unknown>>(
-        "test_hallucination",
-        { preset_id: presetId, mutated_quote: body.mutatedQuote ?? null },
-      );
-      return NextResponse.json(data);
+      const payload = { preset_id: presetId, mutated_quote: body.mutatedQuote ?? null };
+      const exec = await executeWithDaytonaOrLocal({
+        command: "test_hallucination",
+        stdinPayload: payload,
+        runLocal: () =>
+          runLocalPythonEngine<Record<string, unknown>>("test_hallucination", payload),
+      });
+      return NextResponse.json({
+        ...exec.data,
+        execution_mode: exec.executionMode,
+        execution_badge: exec.executionBadge,
+        sandbox_id: exec.sandboxId,
+      });
     }
 
     if (body.url && body.url.trim()) {
@@ -43,13 +51,16 @@ export async function POST(req: NextRequest) {
             ? await fetchDynamicPageWithAnchorBrowser(targetUrl)
             : await crawlUrlWithFirecrawlOrLocal(targetUrl);
 
+          const mdPayload = {
+            source_text: crawled.markdown,
+            source_url: targetUrl,
+            title: crawled.title,
+          };
           const exec = await executeWithDaytonaOrLocal({
+            command: "audit_markdown",
+            stdinPayload: mdPayload,
             runLocal: () =>
-              runLocalPythonEngine<Record<string, unknown>>("audit_markdown", {
-                source_text: crawled.markdown,
-                source_url: targetUrl,
-                title: crawled.title,
-              }),
+              runLocalPythonEngine<Record<string, unknown>>("audit_markdown", mdPayload),
           });
 
           const raw = exec.data as Record<string, unknown>;
@@ -166,12 +177,15 @@ export async function POST(req: NextRequest) {
       "http.server",
       { presetId, includePatch },
       async () => {
+        const auditPayload = {
+          preset_id: presetId,
+          include_patch: includePatch,
+        };
         const exec = await executeWithDaytonaOrLocal({
+          command: "audit",
+          stdinPayload: auditPayload,
           runLocal: () =>
-            runLocalPythonEngine<Record<string, unknown>>("audit", {
-              preset_id: presetId,
-              include_patch: includePatch,
-            }),
+            runLocalPythonEngine<Record<string, unknown>>("audit", auditPayload),
         });
 
         const raw = exec.data as Record<string, unknown>;

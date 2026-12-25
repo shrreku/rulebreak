@@ -22,13 +22,16 @@ export async function POST(req: NextRequest) {
       "http.server",
       { presetId, orderCount },
       async () => {
+        const patchPayload = {
+          preset_id: presetId,
+          order_count: orderCount,
+          seed,
+        };
         const exec = await executeWithDaytonaOrLocal({
+          command: "patch",
+          stdinPayload: patchPayload,
           runLocal: () =>
-            runLocalPythonEngine<PatchResponseData>("patch", {
-              preset_id: presetId,
-              order_count: orderCount,
-              seed,
-            }),
+            runLocalPythonEngine<PatchResponseData>("patch", patchPayload),
         });
 
         const payload: PatchResponseData = {

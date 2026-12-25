@@ -20,12 +20,15 @@ export async function POST(req: NextRequest) {
       "http.server",
       { presetId, direction },
       async () => {
+        const driftPayload = {
+          preset_id: presetId,
+          direction,
+        };
         const exec = await executeWithDaytonaOrLocal({
+          command: "drift",
+          stdinPayload: driftPayload,
           runLocal: () =>
-            runLocalPythonEngine<DriftResponseData>("drift", {
-              preset_id: presetId,
-              direction,
-            }),
+            runLocalPythonEngine<DriftResponseData>("drift", driftPayload),
         });
 
         const payload: DriftResponseData = {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runLocalPythonEngine } from "@/lib/localEngine";
+import { executeWithDaytonaOrLocal } from "@/lib/partners/daytona";
 import { reportRuleBreakError } from "@/lib/partners/sentry";
 import type { PresetSummary } from "@/lib/types";
 
@@ -7,12 +8,24 @@ export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const res = await runLocalPythonEngine<{
+    const exec = await executeWithDaytonaOrLocal<{
       ok: boolean;
       engine_version: string;
       presets: PresetSummary[];
-    }>("list");
-    return NextResponse.json(res);
+    }>({
+      command: "list",
+      runLocal: () =>
+        runLocalPythonEngine<{
+          ok: boolean;
+          engine_version: string;
+          presets: PresetSummary[];
+        }>("list"),
+    });
+    return NextResponse.json({
+      ...exec.data,
+      execution_mode: exec.executionMode,
+      execution_badge: exec.executionBadge,
+    });
   } catch (error) {
     reportRuleBreakError(error, { route: "/api/presets" });
     return NextResponse.json(

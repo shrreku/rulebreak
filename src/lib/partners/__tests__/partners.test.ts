@@ -25,6 +25,21 @@ describe("Partner transparency and anti-silent-bug contracts", () => {
     expect(status.partners.every((p) => p.mode !== "live_cloud")).toBe(true);
   });
 
+  it("labels loopback anonymous Convex URL honestly as Local Convex Backend, not Live Cloud", () => {
+    const status = buildRuntimeStatus(true, "5.5.0", {
+      ...EMPTY_ENV,
+      convexUrl: "http://127.0.0.1:3210",
+      convexDeployment: "anonymous:anonymous-rulebreak",
+      daytonaApiKey: "dtn_live_test",
+    });
+    const convex = status.partners.find((p) => p.id === "convex");
+    const daytona = status.partners.find((p) => p.id === "daytona");
+    expect(convex?.mode).toBe("local_verified");
+    expect(convex?.badgeText).toBe("Local Convex Backend");
+    expect(daytona?.mode).toBe("live_cloud");
+    expect(status.overallBadge).toContain("1/6 Cloud");
+  });
+
   it("flips cleanly to Live Partner Mode when all cloud keys are provided", () => {
     const status = buildRuntimeStatus(true, "5.5.0", {
       ...EMPTY_ENV,

@@ -4,8 +4,11 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
+  outputFileTracingIncludes: {
+    "/api/**": ["./engine/rulebreak_engine/**/*.py"],
+  },
   serverExternalPackages: [
-    "@daytonaio/sdk",
+    "@daytona/sdk",
     "@mendable/firecrawl-js",
     "anchorbrowser",
     "@workos-inc/node",

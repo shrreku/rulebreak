@@ -99,12 +99,9 @@ async function runZ3InDaytonaSandbox(
     throw new Error("DAYTONA_API_KEY is not configured in Convex environment.");
   }
   const started = Date.now();
-  const { Daytona } = await import("@daytonaio/sdk");
-  const daytona = new Daytona({
-    apiKey,
-    apiUrl: process.env.DAYTONA_API_URL || "https://app.daytona.io/api",
-  });
-  const sandbox = await daytona.create({ language: "python" });
+  const { Daytona } = await import("@daytona/sdk");
+  const daytona = new Daytona({ apiKey });
+  const sandbox = await daytona.v0.create({ language: "python" });
   try {
     await sandbox.process.executeCommand("pip install -q z3-solver");
     const execRes = await sandbox.process.codeRun(pythonScript);
@@ -114,7 +111,8 @@ async function runZ3InDaytonaSandbox(
       sandboxId: sandbox.id,
     };
   } finally {
-    await sandbox.delete();
+    await daytona.v0.delete(sandbox);
+    await daytona.close();
   }
 }
 
