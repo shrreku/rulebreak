@@ -460,19 +460,22 @@ export function DriftWatchPanel({
     >
       <div className="flex flex-col justify-between gap-x-8 gap-y-4 px-5 py-4 lg:flex-row lg:items-center">
         <div className="max-w-[72ch]">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">
-            Would you notice if the policy changed?
+          <span className="inline-block text-xs font-semibold uppercase tracking-wide text-ink-2">
+            Step 3 of 3 · Drift Guard &amp; Live URL Monitoring
+          </span>
+          <h2 className="mt-1 text-[18px] font-bold tracking-[-0.015em] text-ink">
+            What if someone edits one sentence next month?
           </h2>
           <p className="mt-0.5 text-[13px] text-ink-2">
             {presetId ? (
               <>
-                Test an edit nobody reviewed, or save a live pricing URL to Convex for 6-hour
-                Firecrawl drift monitoring.{" "}
-                {driftTitle && <span className="font-medium text-ink">{driftTitle}. </span>}
+                Simulate an unreviewed edit to see Z3 catch the exact order that flips from safe to
+                losing money — or save any live URL below for 6-hour Convex + Firecrawl monitoring.{" "}
+                {driftTitle && <span className="font-semibold text-ink">{driftTitle}. </span>}
                 {driftDescription}
               </>
             ) : (
-              "Save this live URL to Convex Watches to lock a SHA-256 baseline snapshot and check for silent pricing or SLA edits on demand or every 6 hours."
+              "Save this live URL to Convex Watches below to lock a SHA-256 baseline snapshot and check for silent pricing or SLA edits on demand or every 6 hours."
             )}
           </p>
         </div>
@@ -486,7 +489,7 @@ export function DriftWatchPanel({
                 onClick={() => onRunDrift("regression")}
                 className="btn border-ink bg-ink text-white hover:not-disabled:bg-ink-2"
               >
-                {pending === "regression" ? "Comparing versions" : "Test the silent edit"}
+                {pending === "regression" ? "Comparing versions..." : "Test a silent edit"}
               </button>
               <button
                 type="button"
@@ -494,7 +497,7 @@ export function DriftWatchPanel({
                 onClick={() => onRunDrift("remediation")}
                 className="btn"
               >
-                {pending === "remediation" ? "Comparing versions" : "Compare v1 to the fix"}
+                {pending === "remediation" ? "Comparing versions..." : "Compare v1 vs v2 fix"}
               </button>
             </>
           )}
@@ -504,7 +507,7 @@ export function DriftWatchPanel({
             onClick={() => setWatchFormOpen((v) => !v)}
             className="btn"
           >
-            {watchFormOpen ? "Hide watch form" : "Watch this URL"}
+            {watchFormOpen ? "Hide watch form" : "+ Watch a live URL"}
           </button>
         </div>
       </div>

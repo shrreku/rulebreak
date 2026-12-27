@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HeaderBar } from "@/components/HeaderBar";
 import { PartnerStackDrawer } from "@/components/PartnerStackDrawer";
+import { HeroStoryStrip, type GuidedStep } from "@/components/HeroStoryStrip";
 import { ConvexLiveHistoryBar } from "@/components/ConvexLiveHistoryBar";
-import { DomainPresetBar } from "@/components/DomainPresetBar";
-import { PipelineStepper } from "@/components/PipelineStepper";
+import { DOMAIN_PRESETS, DomainPresetBar } from "@/components/DomainPresetBar";
+import { SandboxTheater, type SandboxActivity } from "@/components/SandboxTheater";
 import { VerbatimPolicyViewer, type RuleFocus } from "@/components/VerbatimPolicyViewer";
 import { ExploitReceiptCard } from "@/components/ExploitReceiptCard";
 import { PatchProofCard } from "@/components/PatchProofCard";
@@ -94,6 +95,10 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default function RuleBreakHomePage() {
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatusResponse | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
@@ -111,16 +116,20 @@ export default function RuleBreakHomePage() {
 
   const [exploitIndex, setExploitIndex] = useState(0);
   const [focus, setFocus] = useState<RuleFocus | null>(null);
-  // Starts true so the server renders the loading state the first audit will replace.
   const [isAuditing, setIsAuditing] = useState(true);
   const [isPatching, setIsPatching] = useState(false);
   const [driftPending, setDriftPending] = useState<DriftDirection | null>(null);
+  const [isTourRunning, setIsTourRunning] = useState(false);
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
 
   // Each audit gets a number; replies that belong to an older audit are dropped.
   const runRef = useRef(0);
+  const tourRef = useRef(0);
   const [runId, setRunId] = useState(0);
+
+  const exploitRef = useRef<HTMLDivElement>(null);
   const patchRef = useRef<HTMLDivElement>(null);
+  const driftRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
   const activePresetId = "presetId" in request ? request.presetId : null;
@@ -131,7 +140,12 @@ export default function RuleBreakHomePage() {
     [],
   );
 
-  const runAudit = useCallback(async (next: AuditRequest) => {
+  const stopTour = useCallback(() => {
+    tourRef.current += 1;
+    setIsTourRunning(false);
+  }, []);
+
+  const runAudit = useCallback(async (next: AuditRequest): Promise<AuditResponseData | null> => {
     const run = ++runRef.current;
     setRunId(run);
     setRequest(next);
@@ -151,14 +165,15 @@ export default function RuleBreakHomePage() {
         "/api/audit",
         "presetId" in next ? { ...next, includePatch: false } : next,
       );
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return null;
       setAudit(data);
       setStages(data.stages);
       const firstRule =
         data.exploits[0]?.triggered_rules[0] ?? data.provenance.clauses[0]?.rule_id;
       if (firstRule) setFocus({ ruleId: firstRule, nonce: 0 });
+      return data;
     } catch (err) {
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return null;
       setError({ title: "The audit did not finish", message: messageOf(err) });
       setStages((prev) =>
         prev.map((s) =>
@@ -167,45 +182,53 @@ export default function RuleBreakHomePage() {
             : { ...s, modeBadge: "not run" },
         ),
       );
+      return null;
     } finally {
       if (run === runRef.current) setIsAuditing(false);
     }
   }, []);
 
-  const runPatch = useCallback(async () => {
-    if (!activePresetId) return;
-    const run = runRef.current;
-    setIsPatching(true);
-    setError(null);
-    patchStage("patch_unsat", { status: "running" });
+  const runPatch = useCallback(
+    async (overridePresetId?: string, overrideAuditId?: string | null): Promise<PatchResponseData | null> => {
+      const presetTarget = overridePresetId ?? activePresetId;
+      if (!presetTarget) return null;
+      const run = runRef.current;
+      setIsPatching(true);
+      setError(null);
+      patchStage("patch_unsat", { status: "running" });
 
-    try {
-      const data = await postJson<PatchResponseData>("/api/patch", {
-        presetId: activePresetId,
-        auditId: audit?.convex_audit_id ?? null,
-        orderCount: 10_000,
-      });
-      if (run !== runRef.current) return;
-      const { patch_verification: proof, replay_10k: replay } = data;
-      setPatch(data);
-      patchStage("patch_unsat", {
-        status: proof.all_unsat ? "completed" : "failed",
-        modeBadge: `${proof.invariants_passed}/${proof.invariants_total} UNSAT`,
-        durationMs: proof.solve_ms + replay.elapsed_ms,
-        detail: `${money(replay.net_savings_usd)} saved across 10,000 replayed orders`,
-      });
-    } catch (err) {
-      if (run !== runRef.current) return;
-      setError({ title: "The patch did not finish", message: messageOf(err) });
-      patchStage("patch_unsat", { status: "failed" });
-    } finally {
-      if (run === runRef.current) setIsPatching(false);
-    }
-  }, [activePresetId, audit?.convex_audit_id, patchStage]);
+      try {
+        const data = await postJson<PatchResponseData>("/api/patch", {
+          presetId: presetTarget,
+          auditId: overrideAuditId !== undefined ? overrideAuditId : (audit?.convex_audit_id ?? null),
+          orderCount: 10_000,
+        });
+        if (run !== runRef.current) return null;
+        const { patch_verification: proof, replay_10k: replay } = data;
+        setPatch(data);
+        patchStage("patch_unsat", {
+          status: proof.all_unsat ? "completed" : "failed",
+          modeBadge: `${proof.invariants_passed}/${proof.invariants_total} UNSAT`,
+          durationMs: proof.solve_ms + replay.elapsed_ms,
+          detail: `${money(replay.net_savings_usd)} saved across 10,000 replayed orders`,
+        });
+        return data;
+      } catch (err) {
+        if (run !== runRef.current) return null;
+        setError({ title: "The patch did not finish", message: messageOf(err) });
+        patchStage("patch_unsat", { status: "failed" });
+        return null;
+      } finally {
+        if (run === runRef.current) setIsPatching(false);
+      }
+    },
+    [activePresetId, audit?.convex_audit_id, patchStage],
+  );
 
   const runDrift = useCallback(
-    async (direction: DriftDirection) => {
-      if (!activePresetId) return;
+    async (direction: DriftDirection, overridePresetId?: string): Promise<DriftResponseData | null> => {
+      const presetTarget = overridePresetId ?? activePresetId;
+      if (!presetTarget) return null;
       const run = runRef.current;
       setDriftPending(direction);
       setError(null);
@@ -213,10 +236,10 @@ export default function RuleBreakHomePage() {
 
       try {
         const data = await postJson<DriftResponseData>("/api/drift", {
-          presetId: activePresetId,
+          presetId: presetTarget,
           direction,
         });
-        if (run !== runRef.current) return;
+        if (run !== runRef.current) return null;
         const proof = data.drift_proof;
         setDrift(data);
         patchStage("drift_watch", {
@@ -225,10 +248,12 @@ export default function RuleBreakHomePage() {
           durationMs: proof.solve_ms,
           detail: `${proof.flip_count} input${proof.flip_count === 1 ? "" : "s"} proven to change outcome`,
         });
+        return data;
       } catch (err) {
-        if (run !== runRef.current) return;
+        if (run !== runRef.current) return null;
         setError({ title: "The drift test did not finish", message: messageOf(err) });
         patchStage("drift_watch", { status: "failed" });
+        return null;
       } finally {
         if (run === runRef.current) setDriftPending(null);
       }
@@ -239,6 +264,49 @@ export default function RuleBreakHomePage() {
   const showRule = useCallback((ruleId: string) => {
     setFocus((prev) => ({ ruleId, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
+
+  const jumpToStep = useCallback((step: GuidedStep) => {
+    const target =
+      step === 1 ? exploitRef.current : step === 2 ? patchRef.current : driftRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  /** Live 3-step guided walkthrough that executes real Daytona + Z3 + Convex stages sequentially. */
+  const startGuidedTour = useCallback(async () => {
+    const tourId = ++tourRef.current;
+    setIsTourRunning(true);
+
+    try {
+      const presetToDemo = activePresetId ?? "ecommerce_promo";
+      let currentAudit = audit;
+      if (!currentAudit || currentAudit.preset_id !== presetToDemo || patch || drift) {
+        currentAudit = await runAudit({ presetId: presetToDemo });
+      }
+      if (tourId !== tourRef.current || !currentAudit) return;
+
+      exploitRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const highlightRule = currentAudit.exploits[0]?.triggered_rules[0];
+      if (highlightRule) {
+        setFocus({ ruleId: highlightRule, nonce: 1 });
+      }
+      await waitMs(1700);
+      if (tourId !== tourRef.current) return;
+
+      patchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const patchResult = await runPatch(presetToDemo, currentAudit.convex_audit_id ?? null);
+      if (tourId !== tourRef.current || !patchResult) return;
+
+      await waitMs(2300);
+      if (tourId !== tourRef.current) return;
+
+      driftRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      await runDrift("regression", presetToDemo);
+    } finally {
+      if (tourId === tourRef.current) {
+        setIsTourRunning(false);
+      }
+    }
+  }, [activePresetId, audit, patch, drift, runAudit, runPatch, runDrift]);
 
   useEffect(() => {
     void (async () => {
@@ -267,12 +335,12 @@ export default function RuleBreakHomePage() {
     void runAudit({ presetId: "ecommerce_promo" });
   }, [runAudit]);
 
-  // The proof replaces the button the user just pressed, so bring its top into view.
   useEffect(() => {
-    if (patch) patchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [patch]);
+    if (patch && !isTourRunning) {
+      patchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [patch, isTourRunning]);
 
-  // Patch and drift buttons sit far below the alert, so scroll up only if it is hidden.
   useEffect(() => {
     const el = errorRef.current;
     if (!error || !el) return;
@@ -304,9 +372,30 @@ export default function RuleBreakHomePage() {
     [audit, exploitIndex],
   );
 
-  const hideEmptyPatchForCleanLivePage = Boolean(
+  const isCleanLivePage = Boolean(
     audit?.mode === "live_url" && audit.already_safe && audit.exploits.length === 0,
   );
+
+  const sandboxActivity: SandboxActivity = isAuditing
+    ? "auditing"
+    : isPatching
+      ? "patching"
+      : driftPending !== null
+        ? "drifting"
+        : "idle";
+
+  const currentTargetLabel = useMemo(() => {
+    if ("url" in request) return request.url;
+    return (
+      DOMAIN_PRESETS.find((p) => p.id === request.presetId)?.label ?? request.presetId
+    );
+  }, [request]);
+
+  const currentStep: GuidedStep = drift
+    ? 3
+    : patch || isCleanLivePage
+      ? 2
+      : 1;
 
   return (
     <div className="min-h-screen">
@@ -319,6 +408,19 @@ export default function RuleBreakHomePage() {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-3 px-3 py-3 sm:px-6">
+        <HeroStoryStrip
+          currentStep={currentStep}
+          hasExploit={Boolean(audit && audit.exploits.length > 0)}
+          hasPatch={Boolean(patch || liveUrlPatch)}
+          hasDrift={Boolean(drift)}
+          isCleanLivePage={isCleanLivePage}
+          isBusy={isAuditing || isPatching || driftPending !== null}
+          isTourRunning={isTourRunning}
+          onStartTour={() => void startGuidedTour()}
+          onStopTour={stopTour}
+          onJumpToStep={jumpToStep}
+        />
+
         <DomainPresetBar
           activePresetId={activePresetId}
           isLiveUrlMode={!activePresetId}
@@ -326,11 +428,28 @@ export default function RuleBreakHomePage() {
           anchorMode={
             runtimeStatus?.partners.find((p) => p.id === "anchorbrowser")?.mode ?? null
           }
-          onSelectPreset={(presetId) => void runAudit({ presetId })}
-          onAuditUrl={(url, useAnchorBrowser) => void runAudit({ url, useAnchorBrowser })}
+          onSelectPreset={(presetId) => {
+            stopTour();
+            void runAudit({ presetId });
+          }}
+          onAuditUrl={(url, useAnchorBrowser) => {
+            stopTour();
+            void runAudit({ url, useAnchorBrowser });
+          }}
         />
 
-        <PipelineStepper stages={stages} fallbackNotes={audit?.fallback_notes ?? []} />
+        <SandboxTheater
+          activity={sandboxActivity}
+          activePresetId={activePresetId}
+          stages={stages}
+          fallbackNotes={audit?.fallback_notes ?? []}
+          targetLabel={currentTargetLabel}
+          targetUrl={"url" in request ? request.url : audit?.source_url}
+          executionBadge={audit?.execution_badge}
+          engineVersion={audit?.engine_version}
+          audit={audit}
+          patch={patch}
+        />
 
         {error && (
           <div ref={errorRef} role="alert" className="sheet scroll-mt-20 border-l-[3px] border-l-loss px-5 py-4">
@@ -360,7 +479,10 @@ export default function RuleBreakHomePage() {
               key={runId}
               className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]"
             >
-              <div className="min-w-0 lg:col-start-2">
+              <div
+                ref={exploitRef}
+                className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
+              >
                 <ExploitReceiptCard
                   exploits={audit.exploits}
                   selectedIndex={exploitIndex}
@@ -392,7 +514,7 @@ export default function RuleBreakHomePage() {
                 />
               </div>
 
-              {!hideEmptyPatchForCleanLivePage && (
+              {!isCleanLivePage && (
                 <div
                   ref={patchRef}
                   className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
@@ -411,24 +533,32 @@ export default function RuleBreakHomePage() {
               )}
             </div>
 
-            <DriftWatchPanel
-              key={`drift-${runId}`}
-              presetId={audit.preset_id}
-              auditTitle={audit.name}
-              sourceUrl={audit.source_url}
-              driftTitle={audit.drift_scenario?.title}
-              driftDescription={audit.drift_scenario?.description}
-              driftData={drift}
-              pending={driftPending}
-              onRunDrift={(direction) => void runDrift(direction)}
-            />
+            <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)]">
+              <DriftWatchPanel
+                key={`drift-${runId}`}
+                presetId={audit.preset_id}
+                auditTitle={audit.name}
+                sourceUrl={audit.source_url}
+                driftTitle={audit.drift_scenario?.title}
+                driftDescription={audit.drift_scenario?.description}
+                driftData={drift}
+                pending={driftPending}
+                onRunDrift={(direction) => void runDrift(direction)}
+              />
+            </div>
           </>
         )}
 
         <footer className="pb-6 pt-1">
           <ConvexLiveHistoryBar
-            onLoadPreset={(presetId) => void runAudit({ presetId })}
-            onLoadUrl={(url) => void runAudit({ url, useAnchorBrowser: false })}
+            onLoadPreset={(presetId) => {
+              stopTour();
+              void runAudit({ presetId });
+            }}
+            onLoadUrl={(url) => {
+              stopTour();
+              void runAudit({ url, useAnchorBrowser: false });
+            }}
           />
         </footer>
       </main>

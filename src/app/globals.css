@@ -1,11 +1,10 @@
 @import "tailwindcss";
 
 /*
- * Colour carries meaning, so there are only two hues:
+ * Colour carries meaning, so there are only two semantic hues:
  *   loss = an exploit Z3 proved, or money lost
  *   safe = an invariant Z3 proved UNSAT, or money kept
- * Everything else (evidence, controls, telemetry) is ink on stone.
- * loss / safe-mark are the chart pair, checked for colour-blind separation.
+ * Plus a dark obsidian instrument surface for the live Daytona + Z3 sandbox console.
  */
 @theme {
   --color-paper: #f1f2ef;
@@ -17,22 +16,30 @@
   --color-ink-2: #464c4e;
   --color-ink-3: #666d6e;
 
+  --color-console: #0f1419;
+  --color-console-2: #171e26;
+  --color-console-rule: #26313d;
+  --color-console-ink: #e8eef4;
+  --color-console-muted: #8b98a5;
+
   --color-loss: #a80f26;
   --color-loss-wash: #fbeaec;
   --color-loss-line: #e6b3ba;
+  --color-loss-glow: #f43f5e;
 
   --color-safe: #0b6846;
   --color-safe-deep: #07523a;
   --color-safe-wash: #e6f3ec;
   --color-safe-line: #a5d0ba;
   --color-safe-mark: #1a9468;
+  --color-safe-glow: #34d399;
 
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-plex-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Menlo, Consolas, monospace;
 
-  --radius-sheet: 4px;
-  --radius-control: 3px;
+  --radius-sheet: 6px;
+  --radius-control: 4px;
 }
 
 :root {
@@ -44,6 +51,7 @@ html {
   background-color: var(--color-paper);
   color: var(--color-ink);
   -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -97,16 +105,29 @@ body {
     font-weight: 600;
     line-height: 1.25;
     transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
+      background-color 140ms ease-out,
+      border-color 140ms ease-out,
+      transform 120ms ease-out,
+      box-shadow 140ms ease-out;
   }
 
   .btn:hover:not(:disabled) {
     border-color: var(--color-ink);
   }
 
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
   .btn:disabled {
     opacity: 0.5;
+  }
+
+  .console-surface {
+    background-color: var(--color-console);
+    color: var(--color-console-ink);
+    border: 1px solid var(--color-console-rule);
+    border-radius: var(--radius-sheet);
   }
 }
 
@@ -119,7 +140,7 @@ body {
 @keyframes clause-flash {
   0%,
   40% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 0%, var(--flash));
+    box-shadow: 0 0 0 6px color-mix(in srgb, currentColor 0%, var(--flash));
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -128,23 +149,38 @@ body {
 
 .clause-flash {
   --flash: var(--color-loss-line);
-  animation: clause-flash 900ms ease-out;
+  animation: clause-flash 950ms ease-out;
 }
 
 .clause-flash-safe {
   --flash: var(--color-safe-line);
-  animation: clause-flash 900ms ease-out;
+  animation: clause-flash 950ms ease-out;
 }
 
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
 }
 
 .settle {
-  animation: settle 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: settle 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes stagger-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.stagger-item {
+  animation: stagger-in 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes sweep {
@@ -157,7 +193,73 @@ body {
 }
 
 .sweep {
-  animation: sweep 1.3s ease-in-out infinite;
+  animation: sweep 1.25s ease-in-out infinite;
+}
+
+@keyframes scan-beam {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.scan-beam {
+  animation: scan-beam 2.2s ease-in-out infinite;
+}
+
+@keyframes pulse-beacon {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.beacon-ring {
+  animation: pulse-beacon 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+@keyframes cta-nudge {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(11, 104, 70, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(11, 104, 70, 0);
+  }
+}
+
+.cta-pulse-safe {
+  animation: cta-nudge 2.4s ease-in-out infinite;
+}
+
+@keyframes cursor-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.terminal-cursor {
+  animation: cursor-blink 1s step-end infinite;
 }
 
 @keyframes skeleton {
@@ -181,7 +283,7 @@ body {
 
 .bar-grow {
   transform-origin: left;
-  animation: grow 520ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: grow 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 /* Partner drawer (native modal dialog) */
@@ -215,6 +317,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   *::before,
   *::after,

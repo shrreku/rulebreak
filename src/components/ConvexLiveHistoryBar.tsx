@@ -339,14 +339,14 @@ function LiveConvexAuditLedger({
         <div className="flex items-center gap-2.5">
           <ModeDot mode={local ? "local_verified" : "live_cloud"} />
           <div>
-            <h2 className="text-[15px] font-semibold leading-snug text-ink">
+            <h2 className="text-[15px] font-bold leading-snug text-ink">
               {local
-                ? "Convex Audit Ledger & Clause Search (Local Dev)"
-                : "Convex Live Audit Ledger & Full-Text Clause Search"}
+                ? "Live Audit History & Clause Search (Local Convex)"
+                : "Live Cloud History & Full-Text Search (Powered by Convex)"}
             </h2>
             <p className="text-xs text-ink-3">
-              Click any persisted audit to inspect its Convex record &amp; storage artifacts, or
-              search across all verbatim clauses via <code className="font-mono">search_quote</code>.
+              Every audit &amp; proof bundle is saved live in Convex. Click any past run to inspect
+              its proof artifacts, or search across every exact quote below.
             </p>
           </div>
         </div>
