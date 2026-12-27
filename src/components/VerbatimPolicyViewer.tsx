@@ -224,72 +224,58 @@ export function VerbatimPolicyViewer({
       aria-label="Source policy"
       className="sheet flex max-h-[34rem] min-h-0 scroll-mt-[calc(var(--header-h)+12px)] flex-col lg:max-h-[calc(100dvh-var(--header-h)-24px)]"
     >
-      <div className="border-b border-rule px-4 pb-3 pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <h2 className="text-[15px] font-bold text-ink">Exact Source Policy</h2>
-          <span
-            className={`rounded-[3px] px-2 py-0.5 text-xs font-semibold ${
-              report.gate_passed
-                ? "bg-safe-wash text-safe"
-                : "bg-loss-wash text-loss"
-            }`}
-          >
-            {report.verified_clauses}/{report.total_clauses} exact quotes verified
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-ink-2">
-          Every rule is locked character-for-character to the highlighted text below (zero AI paraphrasing).
-        </p>
-        <a
-          href={sourceUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 block truncate font-mono text-[11px] text-ink-3 hover:text-ink hover:underline"
-        >
-          {sourceUrl}
-        </a>
-
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-40 flex-1">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3"
-            />
-            <input
-              type="search"
-              aria-label="Search clauses"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Filter ${report.total_clauses} quotes...`}
-              className="h-9 w-full rounded-control border border-rule pl-8 pr-2 text-base placeholder:text-ink-3 sm:text-[13px]"
-            />
-          </div>
-          {presetId && (
-            <button
-              type="button"
-              disabled={gateTest.state === "running"}
-              onClick={() => void runGateTest()}
-              title="Alters one word in a quote to prove the Verbatim Citation Gate refuses hallucinated rules"
-              className="btn px-3 text-xs font-semibold"
+      <div className="border-b border-rule px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-ink">Source Policy</h2>
+            <span
+              className={`rounded-[3px] px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                report.gate_passed
+                  ? "bg-safe-wash text-safe"
+                  : "bg-loss-wash text-loss"
+              }`}
             >
-              {gateTest.state === "running" ? "Testing gate..." : "Test fake quote gate"}
-            </button>
-          )}
+              {report.verified_clauses}/{report.total_clauses} verbatim
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={sourceUrl}
+              className="text-xs text-ink-3 underline decoration-rule-strong underline-offset-2 hover:text-ink"
+            >
+              Source ↗
+            </a>
+            {presetId && (
+              <button
+                type="button"
+                disabled={gateTest.state === "running"}
+                onClick={() => void runGateTest()}
+                title="Tests that paraphrased quotes are rejected"
+                className="btn min-h-7 px-2.5 text-[11px] font-semibold"
+              >
+                {gateTest.state === "running" ? "Testing..." : "Fake quote test"}
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-3">
-          {showingPatch ? (
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden className="inline-block h-2.5 w-3.5 rounded-[2px] bg-safe-wash border border-safe-line" />
-              Patched v2 guardrail clause
-            </span>
-          ) : (
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden className="inline-block h-2.5 w-3.5 rounded-[2px] bg-loss-wash border border-loss-line" />
-              Highlighted = clause enabling the loophole
-            </span>
-          )}
-          <span>Click any rule ID on left to jump</span>
+        <div className="relative mt-2">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3"
+          />
+          <input
+            type="search"
+            aria-label="Filter clauses"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Filter ${report.total_clauses} clauses...`}
+            className="h-8 w-full rounded-control border border-rule pl-8 pr-2 text-xs placeholder:text-ink-3"
+          />
         </div>
       </div>
 

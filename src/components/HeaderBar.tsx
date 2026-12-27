@@ -14,12 +14,6 @@ interface HeaderBarProps {
 
 const HEADER_PARTNERS = ["daytona", "firecrawl", "convex"] as const;
 
-const MODE_WORD: Record<PartnerMode, string> = {
-  live_cloud: "cloud",
-  local_verified: "local",
-  optional_unconfigured: "off",
-};
-
 export function HeaderBar({
   runtimeStatus,
   statusFailed,
@@ -32,83 +26,57 @@ export function HeaderBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-sheet">
-      <div className="mx-auto flex h-13 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <span className="text-[17px] font-bold tracking-[-0.02em]">
-            Rule
-            <span aria-hidden className="mx-px font-medium text-loss">
-              /
-            </span>
-            Break
+      <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+        <span className="text-[17px] font-bold tracking-[-0.02em]">
+          Rule
+          <span aria-hidden className="mx-px font-medium text-loss">
+            /
           </span>
-          <span className="hidden truncate text-[13px] text-ink-2 lg:inline">
-            Finds the order that breaks your pricing policy, then proves the fix
-          </span>
-        </div>
+          Break
+        </span>
 
-        <div className="flex shrink-0 items-center gap-4 text-[13px]">
+        <div className="flex shrink-0 items-center gap-4 text-xs">
           <button
             type="button"
             onClick={onOpenPartners}
             aria-haspopup="dialog"
             title={runtimeStatus?.overallBadge}
-            className="-mx-2 flex min-h-9 items-center gap-4 rounded-control px-2 hover:bg-inset"
+            className="-mx-2 flex min-h-8 items-center gap-3 rounded-control px-2 hover:bg-inset"
           >
             {runtimeStatus ? (
               <>
-                <span className="hidden items-center gap-4 md:flex">
+                <span className="hidden items-center gap-3 sm:flex">
                   {HEADER_PARTNERS.map((id) => {
                     const p = partners.find((x) => x.id === id);
                     if (!p) return null;
                     return (
-                      <span key={id} className="flex items-center gap-1.5">
-                        <ModeDot mode={p.mode} />
-                        <span className="font-medium">{p.name}</span>
-                        <span className="text-ink-3">{MODE_WORD[p.mode]}</span>
+                      <span key={id} className="flex items-center gap-1.5 font-medium text-ink-2">
+                        <ModeDot mode={p.mode as PartnerMode} />
+                        {p.name}
                       </span>
                     );
                   })}
                 </span>
-                <span className="font-medium underline decoration-rule-strong underline-offset-4">
-                  <span className="md:hidden">
-                    {cloudCount} of {partners.length} in cloud
-                  </span>
-                  <span className="hidden md:inline">All {partners.length} partners</span>
+                <span className="font-semibold text-ink underline decoration-rule-strong underline-offset-4">
+                  {cloudCount}/{partners.length} live
                 </span>
               </>
             ) : (
               <span className="text-ink-3">
-                {statusFailed ? "Partner status unavailable" : "Checking partners"}
+                {statusFailed ? "Status error" : "Connecting..."}
               </span>
             )}
           </button>
 
-          <span className="flex items-center border-l border-rule pl-4">
-            {authUser ? (
-              <a href="/api/auth/signout" className="hover:underline">
-                <span className="hidden font-medium sm:inline">
-                  {authUser.firstName || authUser.email}
-                  {" \u00b7 "}
-                </span>
-                Sign out
-              </a>
-            ) : workosConfigured ? (
-              <a
-                href="/api/auth/signin"
-                className="font-medium hover:underline"
-                title="Optional WorkOS sign-in. The demo works without it."
-              >
-                Sign in
-              </a>
-            ) : (
-              <span
-                className="text-ink-2"
-                title="Every feature here works signed out. WorkOS sign-in appears when its keys are set."
-              >
-                No login<span className="hidden sm:inline"> needed</span>
-              </span>
-            )}
-          </span>
+          {authUser ? (
+            <a href="/api/auth/signout" className="border-l border-rule pl-3 font-medium hover:underline">
+              Sign out
+            </a>
+          ) : workosConfigured ? (
+            <a href="/api/auth/signin" className="border-l border-rule pl-3 font-medium hover:underline">
+              Sign in
+            </a>
+          ) : null}
         </div>
       </div>
     </header>

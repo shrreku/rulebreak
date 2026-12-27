@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { HeaderBar } from "@/components/HeaderBar";
 import { PartnerStackDrawer } from "@/components/PartnerStackDrawer";
 import { HeroStoryStrip, type GuidedStep } from "@/components/HeroStoryStrip";
-import { ConvexLiveHistoryBar } from "@/components/ConvexLiveHistoryBar";
 import { DOMAIN_PRESETS, DomainPresetBar } from "@/components/DomainPresetBar";
 import { SandboxTheater, type SandboxActivity } from "@/components/SandboxTheater";
 import { VerbatimPolicyViewer, type RuleFocus } from "@/components/VerbatimPolicyViewer";
@@ -533,34 +532,28 @@ export default function RuleBreakHomePage() {
               )}
             </div>
 
-            <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)]">
+            <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)] pb-6">
               <DriftWatchPanel
                 key={`drift-${runId}`}
                 presetId={audit.preset_id}
                 auditTitle={audit.name}
                 sourceUrl={audit.source_url}
                 driftTitle={audit.drift_scenario?.title}
-                driftDescription={audit.drift_scenario?.description}
                 driftData={drift}
                 pending={driftPending}
                 onRunDrift={(direction) => void runDrift(direction)}
+                onLoadPreset={(presetId) => {
+                  stopTour();
+                  void runAudit({ presetId });
+                }}
+                onLoadUrl={(url) => {
+                  stopTour();
+                  void runAudit({ url, useAnchorBrowser: false });
+                }}
               />
             </div>
           </>
         )}
-
-        <footer className="pb-6 pt-1">
-          <ConvexLiveHistoryBar
-            onLoadPreset={(presetId) => {
-              stopTour();
-              void runAudit({ presetId });
-            }}
-            onLoadUrl={(url) => {
-              stopTour();
-              void runAudit({ url, useAnchorBrowser: false });
-            }}
-          />
-        </footer>
       </main>
 
       <PartnerStackDrawer

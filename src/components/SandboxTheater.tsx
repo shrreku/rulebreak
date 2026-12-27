@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, ChevronDown, Cpu, ShieldCheck, Terminal, X } from "lucide-react";
+import { Check, ChevronDown, Cpu, Terminal, X } from "lucide-react";
 import type { AuditResponseData, PatchResponseData, PipelineStageTelemetry } from "@/lib/types";
 import { ms } from "./format";
 
@@ -22,85 +22,50 @@ interface SandboxTheaterProps {
 
 const AUDIT_PROBES_BY_TARGET: Record<string, string[]> = {
   ecommerce_promo: [
-    "Verifying character-exact verbatim spans on promo terms...",
-    "Booting Daytona Python + Z3 SMT sandbox · loading symbolic checkout model...",
-    "Probing cart=$120.00 + WELCOME20(20%) → margin +$30.00 (safe)",
-    "Probing cart=$175.00 + WELCOME20 + VIP50 → negative margin detected...",
-    "Optimizing worst-case promo stack across 2^6 code combos × continuous cart...",
-    "Locking Z3 SAT counterexample: $200 cart + 5 stacked offers + FREE_SHIP...",
+    "Locking exact character spans...",
+    "Daytona sandbox · Z3 solving 2^6 promo combos × continuous cart...",
+    "Found counterexample: $200 cart + 5 codes + FREE_SHIP → -$125.00",
   ],
   ups_carrier_surcharges: [
-    "Verifying character-exact verbatim spans on carrier tariff & surcharge clauses...",
-    "Booting Daytona Python + Z3 SMT sandbox · loading dimensional-weight equations...",
-    "Probing standard 18 lb parcel (no waivers) → carrier net yield positive",
-    "Probing oversized cubic volume + DIM_WAIVER + peak volume rebate...",
-    "Optimizing worst-case carrier yield bleed across continuous weight × dimensions...",
-    "Locking Z3 SAT counterexample for below-cost parcel billing...",
+    "Locking exact tariff & surcharge spans...",
+    "Daytona sandbox · Z3 solving dimensional weight + waiver combos...",
+    "Found counterexample: DIM_WAIVER + rebate → -$264.30/parcel",
   ],
   saas_sla_refund: [
-    "Verifying character-exact verbatim spans on SaaS MSA & SLA credit terms...",
-    "Booting Daytona Python + Z3 SMT sandbox · encoding uptime & refund equations...",
-    "Probing 99.5% uptime (minor SLA credit only) → net retained revenue positive",
-    "Probing severe outage tier + stacked credits + 30-day money-back refund...",
-    "Optimizing maximum payout ratio across all contract tiers and outage durations...",
-    "Locking Z3 SAT counterexample exceeding 100% contract payout...",
+    "Locking exact MSA & SLA spans...",
+    "Daytona sandbox · Z3 solving outage credit + refund stack...",
+    "Found counterexample: 230% payout → -$32,500/account",
   ],
   fintech_reg_z_fees: [
-    "Verifying character-exact verbatim spans on cardholder fee schedule...",
-    "Booting Daytona Python + Z3 SMT sandbox · encoding Reg Z 25% & MLA 36% caps...",
-    "Probing $2,000 credit limit cardholder → fee ratio within statutory limit",
-    "Probing starter $500 credit limit + annual, program & monthly maintenance fees...",
-    "Optimizing maximum statutory fee overcharge across first-year & MLA accounts...",
-    "Locking Z3 SAT counterexample breaching federal fee caps...",
+    "Locking exact cardholder fee spans...",
+    "Daytona sandbox · Z3 checking Reg Z 25% & MLA 36% caps...",
+    "Found counterexample: $500 starter limit → $395 overcharge",
   ],
   live_url: [
-    "Scraping live URL Markdown cleanly via Firecrawl v2...",
-    "Filtering navigation links & boilerplate; locking character-exact verbatim spans...",
-    "Classifying commercial domain & extracting only explicitly written prices/offers...",
-    "Booting Daytona Python + Z3 SMT sandbox · compiling AST-whitelisted rules...",
-    "Checking billing integrity & combinable stacking invariants across ∞ inputs...",
-    "Persisting verbatim clauses & audit snapshot to Convex Cloud...",
+    "Firecrawl v2 scraping live page...",
+    "Filtering nav links · locking verbatim quotes...",
+    "Daytona sandbox · Z3 checking billing & stacking invariants...",
   ],
 };
 
 const PATCH_PROBES = [
-  "Invariant 1/4: Checking discount cap across ∞ cart combinations...",
-  "Invariant 2/4: Checking post-discount revenue floor across ∞ combinations...",
-  "Invariant 3/4: Checking fee/shipping waiver floor across ∞ combinations...",
-  "Invariant 4/4: Proving unit margin >= $0 for every valid order (UNSAT)...",
-  "Replaying 10,000 realistic seeded orders: v1 (leaky) vs v2 (patched)...",
-  "Writing verifiable JSON proof bundle to Convex File Storage...",
+  "Proving 4/4 safety invariants UNSAT across ∞ inputs...",
+  "Replaying 10,000 seeded orders (v1 vs v2)...",
+  "Saving JSON proof bundle to Convex Storage...",
 ];
 
 const DRIFT_PROBES = [
-  "Loading verified safe baseline (v2) and unreviewed candidate edit (v2.1)...",
-  "Building Z3 differential constraint: safe(v2, x) AND exploitable(v2.1, x)...",
-  "Searching ∞ input space for orders that flipped from SAFE → EXPLOITABLE...",
-  "Maximizing dollar blast radius of silent policy drift...",
+  "Diffing safe baseline (v2) vs unreviewed edit (v2.1)...",
+  "Z3 searching ∞ inputs for SAFE → EXPLOITABLE flips...",
 ];
 
-const FRIENDLY_STAGE_LABELS: Record<PipelineStageTelemetry["stage"], { title: string; hint: string }> = {
-  crawl: { title: "1. Read Policy", hint: "Loads the exact text" },
-  compile_provenance: { title: "2. Lock Exact Quotes", hint: "Checks every word verbatim" },
-  z3_exploit: { title: "3. Hunt Loopholes", hint: "Daytona + Z3 math prover" },
-  patch_unsat: { title: "4. Prove Fix + 10k Orders", hint: "0 exploits guaranteed" },
-  drift_watch: { title: "5. Watch for Edits", hint: "Catches silent regressions" },
+const SHORT_STAGE: Record<PipelineStageTelemetry["stage"], string> = {
+  crawl: "Read",
+  compile_provenance: "Quotes",
+  z3_exploit: "Z3 Solve",
+  patch_unsat: "Patch + 10k",
+  drift_watch: "Drift",
 };
-
-function StageMark({ status }: { status: PipelineStageTelemetry["status"] }) {
-  if (status === "completed")
-    return <Check aria-hidden className="size-3.5 text-safe" strokeWidth={3} />;
-  if (status === "failed")
-    return <X aria-hidden className="size-3.5 text-loss" strokeWidth={3} />;
-  if (status === "running")
-    return (
-      <span className="relative flex size-3 items-center justify-center">
-        <span className="beacon-ring absolute inline-flex size-full rounded-full bg-safe-glow" />
-        <span className="relative inline-flex size-2 rounded-full bg-safe" />
-      </span>
-    );
-  return <span aria-hidden className="size-2 rounded-full border-[1.5px] border-rule-strong" />;
-}
 
 export function SandboxTheater({
   activity,
@@ -123,38 +88,30 @@ export function SandboxTheater({
       setTick(0);
       return;
     }
-    const id = setInterval(() => {
-      setTick((t) => t + 1);
-    }, 340);
+    const id = setInterval(() => setTick((t) => t + 1), 360);
     return () => clearInterval(id);
   }, [active]);
-
-  const auditProbes =
-    (activePresetId && AUDIT_PROBES_BY_TARGET[activePresetId]) ||
-    AUDIT_PROBES_BY_TARGET.live_url;
 
   const probes =
     activity === "patching"
       ? PATCH_PROBES
       : activity === "drifting"
         ? DRIFT_PROBES
-        : auditProbes;
+        : (activePresetId && AUDIT_PROBES_BY_TARGET[activePresetId]) ||
+          AUDIT_PROBES_BY_TARGET.live_url;
 
-  const visibleLogs = probes.slice(0, Math.min(probes.length, tick + 2));
-  const simulatedOrders = activity === "patching" ? Math.min(10000, (tick + 1) * 1450) : 0;
-  const searchScale =
-    tick < 2 ? "1,024" : tick < 4 ? "1,048,576" : tick < 6 ? "10⁹+" : "∞ (symbolic)";
-
-  const doneCount = stages.filter((s) => s.status === "completed").length;
+  const visibleLogs = probes.slice(0, Math.min(probes.length, tick + 1));
+  const simulatedOrders = activity === "patching" ? Math.min(10000, (tick + 1) * 1850) : 0;
+  const searchScale = tick < 2 ? "10³" : tick < 4 ? "10⁶" : "∞";
   const sandboxIsCloud = executionBadge?.includes("Daytona") ?? true;
 
   return (
-    <section aria-label="Live sandbox and proof pipeline" className="space-y-2">
-      {/* Compact 5-stage visual progress bar with plain-English labels */}
-      <div className="sheet overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-inset px-4 py-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="relative flex size-2.5 items-center justify-center">
+    <section aria-label="Live sandbox status" className="space-y-2">
+      {/* Ultra-slim single-row status strip */}
+      <div className="sheet flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-2 font-mono font-semibold text-ink">
+            <span className="relative flex size-2 items-center justify-center">
               {active && (
                 <span className="beacon-ring absolute inline-flex size-full rounded-full bg-safe-glow" />
               )}
@@ -164,248 +121,129 @@ export function SandboxTheater({
                 }`}
               />
             </span>
-            <span className="font-semibold text-ink">
-              {active
-                ? activity === "auditing"
-                  ? `Running live sandbox verification on ${targetLabel}...`
-                  : activity === "patching"
-                    ? "Proving patch across infinite inputs & replaying 10,000 orders..."
-                    : "Running Z3 differential drift proof..."
-                : `Live Sandbox Pipeline · ${doneCount} of ${stages.length} stages complete`}
-            </span>
-            {executionBadge && !active && (
-              <span className="hidden rounded-[3px] border border-rule bg-sheet px-1.5 py-0.5 font-mono text-[11px] text-ink-2 sm:inline">
-                {executionBadge}
-              </span>
-            )}
-          </div>
+            {active
+              ? activity === "patching"
+                ? `Proving patch + ${simulatedOrders.toLocaleString()}/10k orders...`
+                : activity === "drifting"
+                  ? "Checking edit drift in Z3..."
+                  : `Solving ${targetLabel} in Daytona...`
+              : executionBadge || "Daytona Cloud Sandbox"}
+          </span>
 
-          <button
-            type="button"
-            aria-expanded={active || traceOpen}
-            onClick={() => setTraceOpen((v) => !v)}
-            className="flex items-center gap-1.5 font-medium text-ink-2 hover:text-ink"
-          >
-            <Terminal className="size-3.5" />
-            <span>{active ? "Live console active" : traceOpen ? "Hide sandbox console" : "Inspect sandbox console"}</span>
-            {!active && (
-              <ChevronDown
-                className={`size-3.5 transition-transform ${traceOpen ? "rotate-180" : ""}`}
-              />
-            )}
-          </button>
-        </div>
-
-        <ol className="grid grid-cols-1 divide-y divide-rule sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
-          {stages.map((st) => {
-            const friendly = FRIENDLY_STAGE_LABELS[st.stage];
-            const isRunning = st.status === "running";
-            return (
+          <ol className="hidden items-center gap-2.5 md:flex">
+            {stages.map((st) => (
               <li
                 key={st.stage}
                 title={st.detail}
-                className={`relative min-w-0 px-3.5 py-2.5 transition-colors ${
-                  isRunning ? "bg-safe-wash/50" : ""
-                }`}
+                className="flex items-center gap-1 text-[11px]"
               >
-                {isRunning && (
-                  <span
-                    aria-hidden
-                    className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-safe-line"
-                  >
-                    <span className="sweep block h-full w-1/3 bg-safe" />
+                {st.status === "completed" ? (
+                  <Check className="size-3 text-safe" strokeWidth={3} />
+                ) : st.status === "failed" ? (
+                  <X className="size-3 text-loss" strokeWidth={3} />
+                ) : st.status === "running" ? (
+                  <span className="size-2 animate-pulse rounded-full bg-safe-glow" />
+                ) : (
+                  <span className="size-1.5 rounded-full bg-rule-strong" />
+                )}
+                <span className={st.status === "idle" ? "text-ink-3" : "font-medium text-ink"}>
+                  {SHORT_STAGE[st.stage]}
+                </span>
+                {st.durationMs !== null && (
+                  <span className="font-mono text-[10px] tabular-nums text-ink-3">
+                    {ms(st.durationMs)}
                   </span>
                 )}
-                <div className="flex items-center gap-2 text-[13px]">
-                  <StageMark status={st.status} />
-                  <span
-                    className={`min-w-0 flex-1 truncate font-semibold ${
-                      st.status === "idle" ? "text-ink-2" : "text-ink"
-                    }`}
-                  >
-                    {friendly.title}
-                  </span>
-                  {st.durationMs !== null && (
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-3">
-                      {ms(st.durationMs)}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 truncate pl-[22px] text-[11px] text-ink-3">
-                  {st.status === "idle" ? friendly.hint : st.modeBadge}
-                </p>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
+        </div>
 
-        {fallbackNotes.length > 0 && (
-          <div className="border-t border-rule bg-inset px-4 py-2 text-xs text-ink-2">
-            <span className="font-semibold text-ink">Notice: </span>
-            {fallbackNotes.join(" ")}
-          </div>
-        )}
+        <button
+          type="button"
+          aria-expanded={active || traceOpen}
+          onClick={() => setTraceOpen((v) => !v)}
+          className="flex items-center gap-1 font-mono text-[11px] font-medium text-ink-2 hover:text-ink"
+        >
+          <Terminal className="size-3" />
+          <span>{traceOpen ? "Hide console" : "Sandbox"}</span>
+          <ChevronDown
+            className={`size-3 transition-transform ${active || traceOpen ? "rotate-180" : ""}`}
+          />
+        </button>
       </div>
 
-      {/* Live Dark-Obsidian Daytona Cloud Sandbox & Z3 Prover Console */}
+      {fallbackNotes.length > 0 && (
+        <p className="px-1 text-xs text-ink-3">{fallbackNotes.join(" ")}</p>
+      )}
+
+      {/* Sleek Animated Dark-Obsidian Sandbox Console */}
       {(active || traceOpen) && (
         <div
           role={active ? "status" : "region"}
           aria-label="Live Daytona and Z3 sandbox console"
           className="console-surface settle relative overflow-hidden"
         >
-          {/* Subtle animated scanner beam while active */}
           {active && (
             <div
               aria-hidden
-              className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-transparent via-emerald-400/10 to-transparent"
+              className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-transparent via-emerald-400/12 to-transparent"
             />
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-console-rule bg-console-2 px-4 py-2 font-mono text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="flex items-center gap-1.5" aria-hidden>
-                <span className="size-2.5 rounded-full bg-rose-500/80" />
-                <span className="size-2.5 rounded-full bg-amber-400/80" />
-                <span className="size-2.5 rounded-full bg-emerald-400/80" />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-console-rule bg-console-2 px-3.5 py-1.5 font-mono text-[11px]">
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1" aria-hidden>
+                <span className="size-2 rounded-full bg-rose-500/80" />
+                <span className="size-2 rounded-full bg-amber-400/80" />
+                <span className="size-2 rounded-full bg-emerald-400/80" />
               </span>
-              <Cpu className="size-3.5 text-emerald-400" />
+              <Cpu className="size-3 text-emerald-400" />
               <span className="font-semibold text-console-ink">
                 {sandboxIsCloud ? "daytona-cloud-sandbox" : "local-z3-sandbox"}
               </span>
-              <span className="text-console-muted">
-                · {engineVersion ?? "z3-5.5.0"} · Python AST + SMT
-              </span>
+              <span className="text-console-muted">{engineVersion ?? "z3-5.5.0"}</span>
             </div>
 
-            <div className="flex items-center gap-3 text-[11px]">
-              {active ? (
-                <>
-                  <span className="text-emerald-300">
-                    {activity === "patching"
-                      ? `Replaying ${simulatedOrders.toLocaleString()} / 10,000 orders`
-                      : `Input space checked: ${searchScale}`}
-                  </span>
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-semibold text-emerald-300">
-                    LIVE
-                  </span>
-                </>
-              ) : (
-                <span className="flex items-center gap-1 text-emerald-300">
-                  <ShieldCheck className="size-3.5" />
-                  Verified receipt ready
+            <div className="flex items-center gap-2.5">
+              {active && (
+                <span className="text-emerald-300">
+                  {activity === "patching"
+                    ? `${simulatedOrders.toLocaleString()} / 10,000 orders`
+                    : `combos: ${searchScale}`}
                 </span>
               )}
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-semibold text-emerald-300">
+                {active ? "LIVE" : "READY"}
+              </span>
             </div>
           </div>
 
-          <div className="grid gap-4 p-4 font-mono text-xs lg:grid-cols-[1.5fr_1fr]">
-            {/* Left: Real-time sandbox trace stream */}
-            <div className="space-y-1.5 leading-relaxed">
-              {active ? (
-                <>
-                  <p className="text-console-muted">
-                    $ daytona exec --sandbox rulebreak-z3 --target{" "}
-                    <span className="text-console-ink">
-                      {targetUrl || targetLabel}
-                    </span>
-                  </p>
-                  {visibleLogs.map((line, i) => {
-                    const isLast = i === visibleLogs.length - 1;
-                    return (
-                      <p
-                        key={line}
-                        className="stagger-item flex items-start gap-2"
-                        style={{ animationDelay: `${i * 50}ms` }}
-                      >
-                        <span className="shrink-0 text-emerald-400">
-                          {isLast ? "▸" : "✓"}
-                        </span>
-                        <span className={isLast ? "text-console-ink" : "text-console-muted"}>
-                          {line}
-                          {isLast && (
-                            <span
-                              aria-hidden
-                              className="terminal-cursor ml-1 inline-block h-3.5 w-1.5 translate-y-0.5 bg-emerald-400"
-                            />
-                          )}
-                        </span>
-                      </p>
-                    );
-                  })}
-                </>
-              ) : (
-                <>
-                  <p className="text-console-muted">
-                    $ rulebreak verify --sandbox{" "}
-                    <span className="text-console-ink">
-                      {audit?.execution_badge ?? "Daytona Cloud"}
-                    </span>
-                  </p>
-                  {stages
-                    .filter((s) => s.status !== "idle")
-                    .map((st) => (
-                      <p key={st.stage} className="flex items-start gap-2">
-                        <span
-                          className={`shrink-0 ${
-                            st.status === "failed" ? "text-rose-400" : "text-emerald-400"
-                          }`}
-                        >
-                          {st.status === "failed" ? "✗" : "✓"}
-                        </span>
-                        <span className="text-console-muted">
-                          [{st.partner}]{" "}
-                          <span className="text-console-ink">{st.detail}</span>
-                          {st.durationMs !== null && (
-                            <span className="ml-2 text-emerald-300/90">
-                              ({ms(st.durationMs)})
-                            </span>
-                          )}
-                        </span>
-                      </p>
-                    ))}
-                  {patch && (
-                    <p className="flex items-start gap-2">
-                      <span className="shrink-0 text-emerald-400">✓</span>
-                      <span className="text-emerald-300">
-                        [CONVEX STORAGE] Saved proof bundle · {patch.patch_verification.invariants_passed}/
-                        {patch.patch_verification.invariants_total} UNSAT · $
-                        {patch.replay_10k.net_savings_usd.toLocaleString()} saved
+          <div className="space-y-1.5 px-3.5 py-3 font-mono text-xs">
+            {active ? (
+              <>
+                <p className="truncate text-console-muted">
+                  $ daytona exec --z3 <span className="text-console-ink">{targetUrl || targetLabel}</span>
+                </p>
+                {visibleLogs.map((line, i) => {
+                  const isLast = i === visibleLogs.length - 1;
+                  return (
+                    <p key={line} className="stagger-item flex items-center gap-2">
+                      <span className="text-emerald-400">{isLast ? "▸" : "✓"}</span>
+                      <span className={isLast ? "text-console-ink" : "text-console-muted"}>
+                        {line}
+                        {isLast && (
+                          <span
+                            aria-hidden
+                            className="terminal-cursor ml-1 inline-block h-3 w-1.5 translate-y-0.5 bg-emerald-400"
+                          />
+                        )}
                       </span>
                     </p>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Right: Visual Sandbox Activity Meter */}
-            <div className="flex flex-col justify-between gap-3 rounded border border-console-rule bg-console-2 p-3">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-console-muted">
-                  Why this beats manual QA
-                </p>
-                <p className="mt-1 font-sans text-xs leading-relaxed text-console-ink/90">
-                  {active
-                    ? activity === "patching"
-                      ? "Z3 checks mathematical equations across every possible order simultaneously — proving 0 exploits exist, not just testing a handful of examples."
-                      : "Instead of guessing 10 test carts, Z3 turns the policy into math and solves for the single worst-case loophole in milliseconds."
-                    : "Every rule below is tied character-for-character to the source policy, then mathematically solved inside an isolated Python + Z3 sandbox."}
-                </p>
-              </div>
-
-              {active ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-console-muted">
-                      {activity === "patching" ? "10k Shadow Replay" : "Symbolic Proof Engine"}
-                    </span>
-                    <span className="font-semibold text-emerald-300">
-                      {activity === "patching"
-                        ? `${Math.min(100, Math.round((simulatedOrders / 10000) * 100))}%`
-                        : "SOLVING"}
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-console-rule">
+                  );
+                })}
+                <div className="pt-1.5">
+                  <div className="h-1 overflow-hidden rounded-full bg-console-rule">
                     <div
                       className={
                         activity === "patching"
@@ -420,35 +258,35 @@ export function SandboxTheater({
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2 border-t border-console-rule pt-2.5 text-[11px]">
-                  <div>
-                    <span className="block text-console-muted">Verbatim quotes</span>
-                    <span className="font-semibold text-emerald-300">
-                      {audit
-                        ? `${audit.provenance.verified_clauses}/${audit.provenance.total_clauses} exact (100%)`
-                        : "Ready"}
+              </>
+            ) : (
+              <>
+                {stages
+                  .filter((s) => s.status !== "idle")
+                  .map((st) => (
+                    <p key={st.stage} className="flex items-center gap-2">
+                      <span className={st.status === "failed" ? "text-rose-400" : "text-emerald-400"}>
+                        {st.status === "failed" ? "✗" : "✓"}
+                      </span>
+                      <span className="text-console-muted">[{st.partner}]</span>
+                      <span className="truncate text-console-ink">{st.detail}</span>
+                      {st.durationMs !== null && (
+                        <span className="ml-auto shrink-0 text-emerald-300/90">{ms(st.durationMs)}</span>
+                      )}
+                    </p>
+                  ))}
+                {audit && patch && (
+                  <p className="flex items-center gap-2 text-emerald-300">
+                    <span>✓</span>
+                    <span>
+                      [Convex Storage] Saved proof bundle · {patch.patch_verification.invariants_passed}/
+                      {patch.patch_verification.invariants_total} UNSAT · $
+                      {patch.replay_10k.net_savings_usd.toLocaleString()} saved
                     </span>
-                  </div>
-                  <div>
-                    <span className="block text-console-muted">Solver proof</span>
-                    <span
-                      className={`font-semibold ${
-                        audit && audit.exploits.length > 0 && !patch
-                          ? "text-rose-400"
-                          : "text-emerald-300"
-                      }`}
-                    >
-                      {patch
-                        ? `${patch.patch_verification.invariants_passed}/${patch.patch_verification.invariants_total} UNSAT`
-                        : audit?.exploits.length
-                          ? `${audit.exploits.length} SAT found`
-                          : "4/4 UNSAT"}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

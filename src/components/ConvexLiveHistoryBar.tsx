@@ -108,6 +108,7 @@ const searchClausesRef = makeFunctionReference<
 const QUICK_SEARCH_TERMS = ["shipping", "overage", "credit", "refund", "25%"];
 
 interface ConvexLiveHistoryBarProps {
+  embedded?: boolean;
   onLoadPreset?: (presetId: string) => void;
   onLoadUrl?: (url: string) => void;
 }
@@ -308,10 +309,12 @@ function AuditDetailInspector({
 
 function LiveConvexAuditLedger({
   local,
+  embedded,
   onLoadPreset,
   onLoadUrl,
 }: {
   local: boolean;
+  embedded?: boolean;
   onLoadPreset?: (presetId: string) => void;
   onLoadUrl?: (url: string) => void;
 }) {
@@ -334,25 +337,18 @@ function LiveConvexAuditLedger({
   }, [pending]);
 
   return (
-    <section aria-label="Convex audit ledger and clause search" className="sheet">
-      <div className="flex flex-col justify-between gap-3 px-5 py-3.5 lg:flex-row lg:items-center">
-        <div className="flex items-center gap-2.5">
+    <section
+      aria-label="Convex audit ledger and clause search"
+      className={embedded ? "" : "sheet"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
           <ModeDot mode={local ? "local_verified" : "live_cloud"} />
-          <div>
-            <h2 className="text-[15px] font-bold leading-snug text-ink">
-              {local
-                ? "Live Audit History & Clause Search (Local Convex)"
-                : "Live Cloud History & Full-Text Search (Powered by Convex)"}
-            </h2>
-            <p className="text-xs text-ink-3">
-              Every audit &amp; proof bundle is saved live in Convex. Click any past run to inspect
-              its proof artifacts, or search across every exact quote below.
-            </p>
-          </div>
+          <span>{local ? "Local Convex" : "Convex Cloud"} · full-text search</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-60 flex-1 sm:w-72">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative w-56 sm:w-64">
             <Search
               aria-hidden
               className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3"
@@ -362,26 +358,24 @@ function LiveConvexAuditLedger({
               aria-label="Search verbatim clauses across all Convex audits"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search all Convex verbatim clauses..."
-              className="h-9 w-full rounded-control border border-rule-strong bg-sheet pl-8 pr-3 text-[13px] placeholder:text-ink-3"
+              placeholder="Search all saved clauses..."
+              className="h-8 w-full rounded-control border border-rule-strong bg-sheet pl-8 pr-2.5 text-xs placeholder:text-ink-3"
             />
           </div>
-          <div className="flex flex-wrap gap-1">
-            {QUICK_SEARCH_TERMS.map((term) => (
-              <button
-                key={term}
-                type="button"
-                onClick={() => setSearchInput(term === trimmedSearch ? "" : term)}
-                className={`rounded-[2px] border px-2 py-1 font-mono text-[11px] transition-colors ${
-                  trimmedSearch.toLowerCase() === term
-                    ? "border-ink bg-ink text-white"
-                    : "border-rule bg-inset text-ink-2 hover:border-ink hover:text-ink"
-                }`}
-              >
-                {term}
-              </button>
-            ))}
-          </div>
+          {QUICK_SEARCH_TERMS.map((term) => (
+            <button
+              key={term}
+              type="button"
+              onClick={() => setSearchInput(term === trimmedSearch ? "" : term)}
+              className={`rounded-[2px] border px-2 py-1 font-mono text-[11px] transition-colors ${
+                trimmedSearch.toLowerCase() === term
+                  ? "border-ink bg-ink text-white"
+                  : "border-rule bg-inset text-ink-2 hover:border-ink hover:text-ink"
+              }`}
+            >
+              {term}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -513,6 +507,7 @@ function LiveConvexAuditLedger({
 }
 
 export function ConvexLiveHistoryBar({
+  embedded,
   onLoadPreset,
   onLoadUrl,
 }: ConvexLiveHistoryBarProps) {
@@ -522,6 +517,7 @@ export function ConvexLiveHistoryBar({
     return (
       <LiveConvexAuditLedger
         local={isLoopback(convexUrl)}
+        embedded={embedded}
         onLoadPreset={onLoadPreset}
         onLoadUrl={onLoadUrl}
       />
@@ -529,13 +525,8 @@ export function ConvexLiveHistoryBar({
   }
 
   return (
-    <section aria-label="Convex audit ledger" className="sheet px-5 py-3 text-[13px] text-ink-2">
-      <span className="inline-flex items-center gap-2 font-medium text-ink">
-        <ModeDot mode="local_verified" />
-        Convex ledger is off
-      </span>{" "}
-      — set <code className="font-mono text-xs">NEXT_PUBLIC_CONVEX_URL</code> to enable live audit
-      history, full-text clause search, and proof storage.
-    </section>
+    <p className={embedded ? "p-4 text-xs text-ink-3" : "sheet px-4 py-3 text-xs text-ink-3"}>
+      Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> for live history &amp; clause search.
+    </p>
   );
 }
