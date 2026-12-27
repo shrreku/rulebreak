@@ -25,15 +25,25 @@ export function HeaderBar({
   const cloudCount = partners.filter((p) => p.mode === "live_cloud").length;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-sheet">
+    <header className="sticky top-0 z-30 border-b border-rule bg-sheet/95 backdrop-blur">
       <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-        <span className="text-[17px] font-bold tracking-[-0.02em]">
-          Rule
-          <span aria-hidden className="mx-px font-medium text-loss">
-            /
-          </span>
-          Break
-        </span>
+        <div className="flex items-center gap-6">
+          <a href="#overview" className="text-[17px] font-bold tracking-[-0.02em]">
+            Rule
+            <span aria-hidden className="mx-px font-medium text-loss">
+              /
+            </span>
+            Break
+          </a>
+          <nav aria-label="Sections" className="hidden items-center gap-4 text-xs font-medium text-ink-2 sm:flex">
+            <a href="#overview" className="hover:text-ink">
+              Overview
+            </a>
+            <a href="#demo" className="hover:text-ink">
+              Live Demo
+            </a>
+          </nav>
+        </div>
 
         <div className="flex shrink-0 items-center gap-4 text-xs">
           <button
@@ -45,7 +55,7 @@ export function HeaderBar({
           >
             {runtimeStatus ? (
               <>
-                <span className="hidden items-center gap-3 sm:flex">
+                <span className="hidden items-center gap-3 md:flex">
                   {HEADER_PARTNERS.map((id) => {
                     const p = partners.find((x) => x.id === id);
                     if (!p) return null;

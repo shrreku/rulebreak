@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Globe, Play, Square, Terminal } from "lucide-react";
 import { HeaderBar } from "@/components/HeaderBar";
+import { LandingHero } from "@/components/LandingHero";
 import { PartnerStackDrawer } from "@/components/PartnerStackDrawer";
-import { HeroStoryStrip, type GuidedStep } from "@/components/HeroStoryStrip";
 import { DOMAIN_PRESETS, DomainPresetBar } from "@/components/DomainPresetBar";
 import { SandboxTheater, type SandboxActivity } from "@/components/SandboxTheater";
 import { VerbatimPolicyViewer, type RuleFocus } from "@/components/VerbatimPolicyViewer";
@@ -107,7 +108,8 @@ export default function RuleBreakHomePage() {
   const [workosConfigured, setWorkosConfigured] = useState(false);
   const [partnerDrawerOpen, setPartnerDrawerOpen] = useState(false);
 
-  const [request, setRequest] = useState<AuditRequest>({ presetId: "ecommerce_promo" });
+  // Zero auto-execution on page load: user triggers live sandbox runs on demand!
+  const [request, setRequest] = useState<AuditRequest | null>(null);
   const [audit, setAudit] = useState<AuditResponseData | null>(null);
   const [patch, setPatch] = useState<PatchResponseData | null>(null);
   const [drift, setDrift] = useState<DriftResponseData | null>(null);
@@ -115,23 +117,23 @@ export default function RuleBreakHomePage() {
 
   const [exploitIndex, setExploitIndex] = useState(0);
   const [focus, setFocus] = useState<RuleFocus | null>(null);
-  const [isAuditing, setIsAuditing] = useState(true);
+  const [isAuditing, setIsAuditing] = useState(false);
   const [isPatching, setIsPatching] = useState(false);
   const [driftPending, setDriftPending] = useState<DriftDirection | null>(null);
   const [isTourRunning, setIsTourRunning] = useState(false);
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
 
-  // Each audit gets a number; replies that belong to an older audit are dropped.
   const runRef = useRef(0);
   const tourRef = useRef(0);
   const [runId, setRunId] = useState(0);
 
+  const demoSectionRef = useRef<HTMLElement>(null);
   const exploitRef = useRef<HTMLDivElement>(null);
   const patchRef = useRef<HTMLDivElement>(null);
   const driftRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
-  const activePresetId = "presetId" in request ? request.presetId : null;
+  const activePresetId = request && "presetId" in request ? request.presetId : null;
 
   const patchStage = useCallback(
     (stage: PipelineStageTelemetry["stage"], change: Partial<PipelineStageTelemetry>) =>
@@ -188,7 +190,10 @@ export default function RuleBreakHomePage() {
   }, []);
 
   const runPatch = useCallback(
-    async (overridePresetId?: string, overrideAuditId?: string | null): Promise<PatchResponseData | null> => {
+    async (
+      overridePresetId?: string,
+      overrideAuditId?: string | null,
+    ): Promise<PatchResponseData | null> => {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
@@ -199,7 +204,8 @@ export default function RuleBreakHomePage() {
       try {
         const data = await postJson<PatchResponseData>("/api/patch", {
           presetId: presetTarget,
-          auditId: overrideAuditId !== undefined ? overrideAuditId : (audit?.convex_audit_id ?? null),
+          auditId:
+            overrideAuditId !== undefined ? overrideAuditId : (audit?.convex_audit_id ?? null),
           orderCount: 10_000,
         });
         if (run !== runRef.current) return null;
@@ -225,7 +231,10 @@ export default function RuleBreakHomePage() {
   );
 
   const runDrift = useCallback(
-    async (direction: DriftDirection, overridePresetId?: string): Promise<DriftResponseData | null> => {
+    async (
+      direction: DriftDirection,
+      overridePresetId?: string,
+    ): Promise<DriftResponseData | null> => {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
@@ -264,26 +273,20 @@ export default function RuleBreakHomePage() {
     setFocus((prev) => ({ ruleId, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
-  const jumpToStep = useCallback((step: GuidedStep) => {
-    const target =
-      step === 1 ? exploitRef.current : step === 2 ? patchRef.current : driftRef.current;
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollToDemo = useCallback(() => {
+    demoSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  /** Live 3-step guided walkthrough that executes real Daytona + Z3 + Convex stages sequentially. */
   const startGuidedTour = useCallback(async () => {
     const tourId = ++tourRef.current;
     setIsTourRunning(true);
+    demoSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
     try {
       const presetToDemo = activePresetId ?? "ecommerce_promo";
-      let currentAudit = audit;
-      if (!currentAudit || currentAudit.preset_id !== presetToDemo || patch || drift) {
-        currentAudit = await runAudit({ presetId: presetToDemo });
-      }
+      const currentAudit = await runAudit({ presetId: presetToDemo });
       if (tourId !== tourRef.current || !currentAudit) return;
 
-      exploitRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       const highlightRule = currentAudit.exploits[0]?.triggered_rules[0];
       if (highlightRule) {
         setFocus({ ruleId: highlightRule, nonce: 1 });
@@ -295,7 +298,7 @@ export default function RuleBreakHomePage() {
       const patchResult = await runPatch(presetToDemo, currentAudit.convex_audit_id ?? null);
       if (tourId !== tourRef.current || !patchResult) return;
 
-      await waitMs(2300);
+      await waitMs(2200);
       if (tourId !== tourRef.current) return;
 
       driftRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -305,8 +308,9 @@ export default function RuleBreakHomePage() {
         setIsTourRunning(false);
       }
     }
-  }, [activePresetId, audit, patch, drift, runAudit, runPatch, runDrift]);
+  }, [activePresetId, runAudit, runPatch, runDrift]);
 
+  // Only check lightweight partner status + session on load (zero Daytona / Z3 run!)
   useEffect(() => {
     void (async () => {
       try {
@@ -328,11 +332,10 @@ export default function RuleBreakHomePage() {
         setWorkosConfigured(Boolean(data.configured));
         setAuthUser(data.user);
       } catch {
-        // Sign-in is optional; the demo works without a session check.
+        // Optional session check.
       }
     })();
-    void runAudit({ presetId: "ecommerce_promo" });
-  }, [runAudit]);
+  }, []);
 
   useEffect(() => {
     if (patch && !isTourRunning) {
@@ -384,17 +387,12 @@ export default function RuleBreakHomePage() {
         : "idle";
 
   const currentTargetLabel = useMemo(() => {
+    if (!request) return "Ready";
     if ("url" in request) return request.url;
-    return (
-      DOMAIN_PRESETS.find((p) => p.id === request.presetId)?.label ?? request.presetId
-    );
+    return DOMAIN_PRESETS.find((p) => p.id === request.presetId)?.label ?? request.presetId;
   }, [request]);
 
-  const currentStep: GuidedStep = drift
-    ? 3
-    : patch || isCleanLivePage
-      ? 2
-      : 1;
+  const hasSession = Boolean(audit || isAuditing);
 
   return (
     <div className="min-h-screen">
@@ -406,74 +404,152 @@ export default function RuleBreakHomePage() {
         onOpenPartners={() => setPartnerDrawerOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1440px] space-y-3 px-3 py-3 sm:px-6">
-        <HeroStoryStrip
-          currentStep={currentStep}
-          hasExploit={Boolean(audit && audit.exploits.length > 0)}
-          hasPatch={Boolean(patch || liveUrlPatch)}
-          hasDrift={Boolean(drift)}
-          isCleanLivePage={isCleanLivePage}
-          isBusy={isAuditing || isPatching || driftPending !== null}
-          isTourRunning={isTourRunning}
-          onStartTour={() => void startGuidedTour()}
-          onStopTour={stopTour}
-          onJumpToStep={jumpToStep}
+      <main className="mx-auto max-w-[1440px] px-4 sm:px-6">
+        {/* SECTION 1: CLEAN LANDING PAGE */}
+        <LandingHero
+          onGoToDemo={scrollToDemo}
+          onStartAutoDemo={() => void startGuidedTour()}
         />
 
-        <DomainPresetBar
-          activePresetId={activePresetId}
-          isLiveUrlMode={!activePresetId}
-          isLoading={isAuditing}
-          anchorMode={
-            runtimeStatus?.partners.find((p) => p.id === "anchorbrowser")?.mode ?? null
-          }
-          onSelectPreset={(presetId) => {
-            stopTour();
-            void runAudit({ presetId });
-          }}
-          onAuditUrl={(url, useAnchorBrowser) => {
-            stopTour();
-            void runAudit({ url, useAnchorBrowser });
-          }}
-        />
+        {/* SECTION 2: LIVE WORKING DEMO */}
+        <section
+          id="demo"
+          ref={demoSectionRef}
+          aria-label="Live interactive demo"
+          className="scroll-mt-16 space-y-3 border-t border-rule-strong/70 pb-10 pt-8"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-safe">
+                ● Live Workbench
+              </span>
+              <h2 className="mt-0.5 text-xl font-bold tracking-[-0.02em] text-ink">
+                Try it live — click a scenario or paste any URL
+              </h2>
+            </div>
 
-        <SandboxTheater
-          activity={sandboxActivity}
-          activePresetId={activePresetId}
-          stages={stages}
-          fallbackNotes={audit?.fallback_notes ?? []}
-          targetLabel={currentTargetLabel}
-          targetUrl={"url" in request ? request.url : audit?.source_url}
-          executionBadge={audit?.execution_badge}
-          engineVersion={audit?.engine_version}
-          audit={audit}
-          patch={patch}
-        />
-
-        {error && (
-          <div ref={errorRef} role="alert" className="sheet scroll-mt-20 border-l-[3px] border-l-loss px-5 py-4">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <p className="font-semibold">{error.title}</p>
-                <p className="mt-0.5 break-words text-[13px] text-ink-2">{error.message}</p>
-              </div>
-              {!audit && (
+            <div className="flex items-center gap-2">
+              {isTourRunning ? (
                 <button
                   type="button"
-                  onClick={() => void runAudit(request)}
-                  className="btn shrink-0"
+                  onClick={stopTour}
+                  className="btn min-h-9 border-loss bg-loss px-3.5 text-xs text-white hover:not-disabled:opacity-90"
                 >
-                  Try again
+                  <Square className="size-3 fill-current" />
+                  Stop auto run
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isAuditing || isPatching || driftPending !== null}
+                  onClick={() => void startGuidedTour()}
+                  className="btn min-h-9 border-ink bg-ink px-3.5 text-xs text-white hover:not-disabled:bg-ink-2"
+                >
+                  <Play className="size-3 fill-current" />
+                  Run 3-step demo
                 </button>
               )}
             </div>
           </div>
-        )}
 
-        {isAuditing && <WorkbenchSkeleton url={"url" in request ? request.url : null} />}
+          <DomainPresetBar
+            activePresetId={activePresetId}
+            isLiveUrlMode={Boolean(request && "url" in request)}
+            isLoading={isAuditing}
+            anchorMode={
+              runtimeStatus?.partners.find((p) => p.id === "anchorbrowser")?.mode ?? null
+            }
+            onSelectPreset={(presetId) => {
+              stopTour();
+              void runAudit({ presetId });
+            }}
+            onAuditUrl={(url, useAnchorBrowser) => {
+              stopTour();
+              void runAudit({ url, useAnchorBrowser });
+            }}
+          />
 
-        {audit && (
-          <>
+          {/* Idle Launchpad before any audit has been triggered */}
+          {!hasSession && !error && (
+            <div className="sheet flex flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+              <div className="flex size-10 items-center justify-center rounded-full border border-rule bg-inset text-ink">
+                <Terminal className="size-5" />
+              </div>
+              <div>
+                <p className="text-[15px] font-bold text-ink">
+                  Sandbox idle — ready when you are
+                </p>
+                <p className="mt-1 text-xs text-ink-3">
+                  Nothing runs until you click a scenario or audit a URL.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void runAudit({ presetId: "ecommerce_promo" })}
+                  className="btn min-h-10 border-ink bg-ink px-4 text-xs text-white hover:not-disabled:bg-ink-2"
+                >
+                  <Play className="size-3.5 fill-current" />
+                  Run Store Promos (−$125)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runAudit({ url: "https://www.convex.dev/pricing", useAnchorBrowser: false })
+                  }
+                  className="btn min-h-10 px-4 text-xs"
+                >
+                  <Globe className="size-3.5" />
+                  Audit convex.dev/pricing Live
+                </button>
+              </div>
+            </div>
+          )}
+
+          {hasSession && (
+            <SandboxTheater
+              activity={sandboxActivity}
+              activePresetId={activePresetId}
+              stages={stages}
+              fallbackNotes={audit?.fallback_notes ?? []}
+              targetLabel={currentTargetLabel}
+              targetUrl={request && "url" in request ? request.url : audit?.source_url}
+              executionBadge={audit?.execution_badge}
+              engineVersion={audit?.engine_version}
+              audit={audit}
+              patch={patch}
+            />
+          )}
+
+          {error && (
+            <div
+              ref={errorRef}
+              role="alert"
+              className="sheet scroll-mt-20 border-l-[3px] border-l-loss px-5 py-4"
+            >
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="min-w-0">
+                  <p className="font-semibold">{error.title}</p>
+                  <p className="mt-0.5 break-words text-[13px] text-ink-2">{error.message}</p>
+                </div>
+                {request && !audit && (
+                  <button
+                    type="button"
+                    onClick={() => void runAudit(request)}
+                    className="btn shrink-0"
+                  >
+                    Try again
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {isAuditing && (
+            <WorkbenchSkeleton url={request && "url" in request ? request.url : null} />
+          )}
+
+          {audit && (
             <div
               key={runId}
               className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]"
@@ -531,29 +607,30 @@ export default function RuleBreakHomePage() {
                 </div>
               )}
             </div>
+          )}
 
-            <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)] pb-6">
-              <DriftWatchPanel
-                key={`drift-${runId}`}
-                presetId={audit.preset_id}
-                auditTitle={audit.name}
-                sourceUrl={audit.source_url}
-                driftTitle={audit.drift_scenario?.title}
-                driftData={drift}
-                pending={driftPending}
-                onRunDrift={(direction) => void runDrift(direction)}
-                onLoadPreset={(presetId) => {
-                  stopTour();
-                  void runAudit({ presetId });
-                }}
-                onLoadUrl={(url) => {
-                  stopTour();
-                  void runAudit({ url, useAnchorBrowser: false });
-                }}
-              />
-            </div>
-          </>
-        )}
+          {/* Always available at the bottom of #demo: Silent Edit Test, Live Convex Watches & Cloud History/Search */}
+          <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)]">
+            <DriftWatchPanel
+              key={`drift-${runId}`}
+              presetId={audit?.preset_id}
+              auditTitle={audit?.name}
+              sourceUrl={audit?.source_url ?? "https://www.convex.dev/pricing"}
+              driftTitle={audit?.drift_scenario?.title}
+              driftData={drift}
+              pending={driftPending}
+              onRunDrift={(direction) => void runDrift(direction)}
+              onLoadPreset={(presetId) => {
+                stopTour();
+                void runAudit({ presetId });
+              }}
+              onLoadUrl={(url) => {
+                stopTour();
+                void runAudit({ url, useAnchorBrowser: false });
+              }}
+            />
+          </div>
+        </section>
       </main>
 
       <PartnerStackDrawer
