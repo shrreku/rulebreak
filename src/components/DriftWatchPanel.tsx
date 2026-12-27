@@ -1,21 +1,19 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   useAction,
   useMutation,
   useQuery_experimental as useQuery,
 } from "convex/react";
 import { makeFunctionReference } from "convex/server";
-import { Database, GitCompareArrows, Radar } from "lucide-react";
+import { GitCompareArrows, Radar } from "lucide-react";
 import { useConvexRuntime } from "@/lib/convexClient";
 import type { DriftFlipData, DriftResponseData } from "@/lib/types";
-import { ConvexLiveHistoryBar } from "./ConvexLiveHistoryBar";
 import { money, ms, toFacts, toLedger, wordingFor } from "./format";
 import { DiffView, FactList, Sweep } from "./ui";
 
 export type DriftDirection = "regression" | "remediation";
-export type BottomTab = "drift" | "watches" | "history";
 
 interface ConvexWatchRow {
   _id: string;
@@ -61,8 +59,6 @@ interface DriftWatchPanelProps {
   driftData: DriftResponseData | null;
   pending: DriftDirection | null;
   onRunDrift: (direction: DriftDirection) => void;
-  onLoadPreset?: (presetId: string) => void;
-  onLoadUrl?: (url: string) => void;
 }
 
 function shortLabel(label: string): string {
@@ -106,7 +102,7 @@ function statusLabel(status: ConvexWatchRow["lastStatus"]): string {
   return "checking";
 }
 
-function ConvexWatchTab({
+function ConvexWatchCard({
   defaultUrl,
   defaultTitle,
   presetId,
@@ -162,107 +158,116 @@ function ConvexWatchTab({
   const watches = watchesQuery.status === "success" ? watchesQuery.data : [];
 
   return (
-    <div className="space-y-3 p-4 text-xs">
-      <form
-        onSubmit={(e) => void handleSaveWatch(e)}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <input
-          aria-label="URL to watch"
-          type="text"
-          value={watchUrl}
-          onChange={(e) => setWatchUrl(e.target.value)}
-          placeholder="https://www.convex.dev/pricing"
-          className="h-8 min-w-52 flex-1 rounded-control border border-rule-strong bg-sheet px-2.5 font-mono text-xs"
-        />
-        <input
-          aria-label="Watch label"
-          type="text"
-          value={watchTitle}
-          onChange={(e) => setWatchTitle(e.target.value)}
-          placeholder="Label"
-          className="h-8 w-40 rounded-control border border-rule-strong bg-sheet px-2.5 text-xs"
-        />
-        <button
-          type="submit"
-          disabled={saving || !watchUrl.trim()}
-          className="btn min-h-8 border-safe bg-safe px-3 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
-        >
-          {saving ? "Saving..." : "+ Watch URL (6h cron)"}
-        </button>
-      </form>
+    <div className="sheet overflow-hidden">
+      <div className="flex items-center justify-between border-b border-rule bg-inset px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Radar className="size-4 text-safe" />
+          <h2 className="text-sm font-bold text-ink">Live URL Watches ({watches.length})</h2>
+        </div>
+        <span className="font-mono text-[11px] text-ink-3">Convex 6h cron · Firecrawl v2</span>
+      </div>
 
-      {watchError && (
-        <p role="alert" className="font-medium text-loss">
-          {watchError}
-        </p>
-      )}
+      <div className="space-y-3 p-4 text-xs">
+        <form onSubmit={(e) => void handleSaveWatch(e)} className="flex flex-wrap gap-2">
+          <input
+            aria-label="URL to watch"
+            type="text"
+            value={watchUrl}
+            onChange={(e) => setWatchUrl(e.target.value)}
+            placeholder="https://www.convex.dev/pricing"
+            className="h-9 min-w-44 flex-1 rounded-control border border-rule-strong bg-sheet px-3 font-mono text-xs"
+          />
+          <input
+            aria-label="Watch label"
+            type="text"
+            value={watchTitle}
+            onChange={(e) => setWatchTitle(e.target.value)}
+            placeholder="Label"
+            className="h-9 w-36 rounded-control border border-rule-strong bg-sheet px-2.5 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={saving || !watchUrl.trim()}
+            className="btn min-h-9 border-safe bg-safe px-3.5 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
+          >
+            {saving ? "Saving..." : "+ Watch URL"}
+          </button>
+        </form>
 
-      {watchesQuery.status === "pending" ? (
-        <p className="text-ink-3">Loading Convex watches...</p>
-      ) : watches.length === 0 ? (
-        <p className="text-ink-3">No URLs watched yet.</p>
-      ) : (
-        <ul className="divide-y divide-rule rounded border border-rule bg-sheet">
-          {watches.map((w) => {
-            const isChecking = checkingId === w._id || w.lastStatus === "pending";
-            return (
-              <li
-                key={w._id}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-ink">{w.title}</span>
-                    <span
-                      className={`rounded-[2px] border px-1.5 py-px font-mono text-[10px] font-semibold ${statusPillTone(
-                        w.lastStatus,
-                      )}`}
-                    >
-                      {statusLabel(w.lastStatus)}
-                    </span>
-                    {w.lastBaselineHash && (
-                      <span className="font-mono text-[11px] text-ink-3">
-                        {w.lastBaselineHash.slice(0, 8)}
+        {watchError && (
+          <p role="alert" className="font-medium text-loss">
+            {watchError}
+          </p>
+        )}
+
+        {watchesQuery.status === "pending" ? (
+          <p className="text-ink-3">Loading live Convex watches...</p>
+        ) : watches.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-rule p-4 text-center text-ink-3">
+            No URLs watched yet. Add a public URL above to lock a SHA-256 baseline snapshot.
+          </p>
+        ) : (
+          <ul className="divide-y divide-rule rounded-lg border border-rule bg-sheet">
+            {watches.map((w) => {
+              const isChecking = checkingId === w._id || w.lastStatus === "pending";
+              return (
+                <li
+                  key={w._id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{w.title}</span>
+                      <span
+                        className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${statusPillTone(
+                          w.lastStatus,
+                        )}`}
+                      >
+                        {statusLabel(w.lastStatus)}
                       </span>
-                    )}
-                    <span className="text-ink-3">{formatTimeAgo(w.lastCheckedAt)}</span>
+                      {w.lastBaselineHash && (
+                        <span className="font-mono text-[11px] text-ink-3">
+                          {w.lastBaselineHash.slice(0, 8)}
+                        </span>
+                      )}
+                      <span className="text-ink-3">{formatTimeAgo(w.lastCheckedAt)}</span>
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-ink-3">{w.url}</p>
                   </div>
-                  <p className="truncate font-mono text-[11px] text-ink-3">{w.url}</p>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  {w.snapshotUrl && (
-                    <a
-                      href={w.snapshotUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-ink-2 underline decoration-rule-strong underline-offset-2 hover:text-ink"
+                  <div className="flex shrink-0 items-center gap-2">
+                    {w.snapshotUrl && (
+                      <a
+                        href={w.snapshotUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-[11px] text-ink-2 underline decoration-rule-strong underline-offset-2 hover:text-ink"
+                      >
+                        .md
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void toggleWatch({ watchId: w._id, active: !w.active })}
+                      className="btn min-h-7 px-2 text-[11px] font-medium"
                     >
-                      .md
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void toggleWatch({ watchId: w._id, active: !w.active })}
-                    className="btn min-h-7 px-2 text-[11px] font-medium"
-                  >
-                    {w.active ? "Active" : "Paused"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isChecking}
-                    onClick={() => void handleCheckNow(w._id)}
-                    className="btn min-h-7 border-ink bg-ink px-2.5 text-[11px] text-white hover:not-disabled:bg-ink-2"
-                  >
-                    {isChecking ? "Checking..." : "Check now"}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                      {w.active ? "Active" : "Paused"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isChecking}
+                      onClick={() => void handleCheckNow(w._id)}
+                      className="btn min-h-7 border-ink bg-ink px-2.5 text-[11px] text-white hover:not-disabled:bg-ink-2"
+                    >
+                      {isChecking ? "Checking..." : "Check now"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -311,7 +316,9 @@ function FlipCard({
                   {l.label}
                 </th>
                 <td className="py-1 pl-3 text-right font-mono tabular-nums">{l.value}</td>
-                <td className={`py-1 pl-3 text-right font-mono tabular-nums ${changed ? "font-semibold" : ""}`}>
+                <td
+                  className={`py-1 pl-3 text-right font-mono tabular-nums ${changed ? "font-semibold" : ""}`}
+                >
                   {next}
                 </td>
               </tr>
@@ -321,10 +328,14 @@ function FlipCard({
             <th scope="row" className="pt-1.5 text-left">
               {to.totalLabel}
             </th>
-            <td className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-loss" : reopened ? "text-safe" : ""}`}>
+            <td
+              className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-loss" : reopened ? "text-safe" : ""}`}
+            >
               {money(from.total)}
             </td>
-            <td className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-safe" : reopened ? "text-loss" : ""}`}>
+            <td
+              className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-safe" : reopened ? "text-loss" : ""}`}
+            >
               {money(to.total)}
             </td>
           </tr>
@@ -356,14 +367,14 @@ function verdict(data: DriftResponseData, presetId?: string): React.ReactNode {
   if (flip.flip_type === "SAFE_TO_EXPLOITABLE") {
     return (
       <>
-        Edit reopens loophole: <span className="text-loss">{amount} / {unit}</span>
+        Silent edit reopens loophole: <span className="text-loss">{amount} / {unit}</span>
       </>
     );
   }
   if (flip.flip_type === "EXPLOITABLE_TO_SAFE") {
     return (
       <>
-        Fix closes loophole: <span className="text-safe">{amount} / {unit}</span> kept
+        Patch closes loophole: <span className="text-safe">{amount} / {unit}</span> kept
       </>
     );
   }
@@ -378,17 +389,9 @@ export function DriftWatchPanel({
   driftData,
   pending,
   onRunDrift,
-  onLoadPreset,
-  onLoadUrl,
 }: DriftWatchPanelProps) {
   const { isCloudConvexConnected } = useConvexRuntime();
-  const [tab, setTab] = useState<BottomTab>(presetId ? "drift" : "watches");
   const busy = pending !== null;
-
-  // When a drift result arrives (e.g. from guided demo), focus the Drift tab automatically.
-  useEffect(() => {
-    if (driftData || pending) setTab("drift");
-  }, [driftData, pending]);
 
   const defaultWatchUrl = isRealPublicUrl(sourceUrl)
     ? sourceUrl
@@ -398,149 +401,109 @@ export function DriftWatchPanel({
     : "Convex Pricing";
 
   return (
-    <section
-      aria-label="Drift test, live watches, and Convex history"
-      aria-busy={busy}
-      className={`sheet overflow-hidden ${
-        tab === "drift" && driftData
-          ? driftData.drift_proof.safe_to_exploitable_regression
-            ? "border-t-[3px] border-t-loss"
-            : "border-t-[3px] border-t-safe"
-          : ""
-      }`}
-    >
-      {/* Clean 3-tab switcher */}
-      <div
-        role="tablist"
-        aria-label="Policy tools"
-        className="flex flex-wrap items-center border-b border-rule bg-inset"
+    <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
+      {/* Left: Z3 Silent Edit Drift Simulator */}
+      <section
+        aria-label="Silent edit drift simulator"
+        aria-busy={busy}
+        className={`sheet overflow-hidden ${
+          driftData
+            ? driftData.drift_proof.safe_to_exploitable_regression
+              ? "border-t-[3px] border-t-loss"
+              : "border-t-[3px] border-t-safe"
+            : ""
+        }`}
       >
-        {(
-          [
-            { id: "drift", label: "Silent Edit Test", icon: <GitCompareArrows className="size-3.5" /> },
-            { id: "watches", label: "Live URL Watches", icon: <Radar className="size-3.5" /> },
-            { id: "history", label: "Convex History & Search", icon: <Database className="size-3.5" /> },
-          ] as const
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(item.id)}
-              className={`relative flex items-center gap-1.5 border-r border-rule px-4 py-2.5 text-xs transition-colors ${
-                active
-                  ? "bg-sheet font-semibold text-ink"
-                  : "font-medium text-ink-2 hover:bg-sheet/60 hover:text-ink"
-              }`}
-            >
-              {active && <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-ink" />}
-              {item.icon}
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: Silent Edit Drift Test */}
-      {tab === "drift" && (
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-ink">
-                {driftTitle ? `Simulate edit: ${driftTitle}` : "Catch silent policy edits"}
-              </h2>
-              {!presetId && (
-                <p className="text-xs text-ink-3">
-                  Pick a sample policy above to simulate an edit, or open Live URL Watches.
-                </p>
-              )}
-            </div>
-
-            {presetId && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onRunDrift("regression")}
-                  className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:not-disabled:bg-ink-2"
-                >
-                  {pending === "regression" ? "Comparing..." : "Test silent edit"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onRunDrift("remediation")}
-                  className="btn min-h-8 px-3 text-xs"
-                >
-                  {pending === "remediation" ? "Comparing..." : "Compare v1 vs v2"}
-                </button>
-              </div>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-inset px-4 py-3">
+          <div className="flex items-center gap-2">
+            <GitCompareArrows className="size-4 text-ink" />
+            <h2 className="text-sm font-bold text-ink">
+              {driftTitle ? `Silent Edit: ${driftTitle}` : "Silent Edit Simulator"}
+            </h2>
           </div>
 
-          {busy && <Sweep />}
-
-          {driftData && (
-            <div key={driftData.direction} className="settle border-t border-rule px-4 py-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 role="status" className="text-lg font-bold tracking-[-0.015em]">
-                  {verdict(driftData, presetId)}
-                </h3>
-                <span className="font-mono text-[11px] text-ink-3">
-                  {driftData.execution_badge} · {ms(driftData.drift_proof.solve_ms)}
-                </span>
-              </div>
-
-              <div className="mt-3 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
-                <DiffView
-                  prose
-                  diff={driftData.policy_text_diff}
-                  added={driftData.direction === "regression" ? "loss" : "safe"}
-                  label="Policy text changes"
-                />
-                <div className="space-y-4">
-                  {driftData.drift_proof.flips.map((flip, i) => (
-                    <FlipCard
-                      key={i}
-                      flip={flip}
-                      baseline={driftData.baseline_label}
-                      candidate={driftData.candidate_label}
-                      presetId={presetId}
-                    />
-                  ))}
-                </div>
-              </div>
+          {presetId && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRunDrift("regression")}
+                className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:not-disabled:bg-ink-2"
+              >
+                {pending === "regression" ? "Comparing..." : "Test silent edit"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRunDrift("remediation")}
+                className="btn min-h-8 px-3 text-xs"
+              >
+                {pending === "remediation" ? "Comparing..." : "Compare v1 vs v2"}
+              </button>
             </div>
           )}
         </div>
-      )}
 
-      {/* TAB 2: Live Convex URL Watches */}
-      {tab === "watches" &&
-        (isCloudConvexConnected ? (
-          <ConvexWatchTab
-            key={defaultWatchUrl}
-            defaultUrl={defaultWatchUrl}
-            defaultTitle={defaultWatchTitle}
-            presetId={presetId}
-          />
-        ) : (
-          <p className="p-4 text-xs text-ink-3">
-            Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> to enable live watches.
-          </p>
-        ))}
+        {busy && <Sweep />}
 
-      {/* TAB 3: Convex Audit Ledger & Full-Text Clause Search */}
-      {tab === "history" && (
-        <ConvexLiveHistoryBar
-          embedded
-          onLoadPreset={onLoadPreset}
-          onLoadUrl={onLoadUrl}
+        {!driftData && !busy && (
+          <div className="px-5 py-8 text-center">
+            <p className="text-sm font-semibold text-ink">
+              {presetId
+                ? "Click “Test silent edit” above to see Z3 catch an unreviewed regression."
+                : "Run any sample scenario first to simulate a silent policy edit."}
+            </p>
+            <p className="mt-1 text-xs text-ink-3">
+              Z3 solves for the exact input that flips from SAFE → EXPLOITABLE.
+            </p>
+          </div>
+        )}
+
+        {driftData && (
+          <div key={driftData.direction} className="settle p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 role="status" className="text-lg font-bold tracking-[-0.015em]">
+                {verdict(driftData, presetId)}
+              </h3>
+              <span className="font-mono text-[11px] text-ink-3">
+                {driftData.execution_badge} · {ms(driftData.drift_proof.solve_ms)}
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-5">
+              <DiffView
+                prose
+                diff={driftData.policy_text_diff}
+                added={driftData.direction === "regression" ? "loss" : "safe"}
+                label="Policy text changes"
+              />
+              {driftData.drift_proof.flips.map((flip, i) => (
+                <FlipCard
+                  key={i}
+                  flip={flip}
+                  baseline={driftData.baseline_label}
+                  candidate={driftData.candidate_label}
+                  presetId={presetId}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Right: Live Convex URL Watchlist */}
+      {isCloudConvexConnected ? (
+        <ConvexWatchCard
+          key={defaultWatchUrl}
+          defaultUrl={defaultWatchUrl}
+          defaultTitle={defaultWatchTitle}
+          presetId={presetId}
         />
+      ) : (
+        <div className="sheet p-5 text-xs text-ink-3">
+          Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> to enable live Convex URL watches.
+        </div>
       )}
-    </section>
+    </div>
   );
 }

@@ -2,16 +2,30 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Globe, Play, Square, Terminal } from "lucide-react";
+import {
+  ArrowUpRight,
+  Cloud,
+  CreditCard,
+  Database,
+  Globe,
+  Package,
+  Play,
+  Radar,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Square,
+} from "lucide-react";
 import { HeaderBar } from "@/components/HeaderBar";
 import { PartnerStackDrawer } from "@/components/PartnerStackDrawer";
-import { DOMAIN_PRESETS, DomainPresetBar } from "@/components/DomainPresetBar";
+import { DOMAIN_PRESETS } from "@/components/DomainPresetBar";
 import { SandboxTheater, type SandboxActivity } from "@/components/SandboxTheater";
 import { VerbatimPolicyViewer, type RuleFocus } from "@/components/VerbatimPolicyViewer";
 import { ExploitReceiptCard } from "@/components/ExploitReceiptCard";
 import { PatchProofCard } from "@/components/PatchProofCard";
 import { DriftWatchPanel, type DriftDirection } from "@/components/DriftWatchPanel";
-import { WorkbenchSkeleton } from "@/components/WorkbenchSkeleton";
+import { ConvexLiveHistoryBar } from "@/components/ConvexLiveHistoryBar";
 import { money } from "@/components/format";
 import type {
   AuditResponseData,
@@ -24,6 +38,39 @@ import type {
 type AuditRequest =
   | { presetId: string }
   | { url: string; useAnchorBrowser: boolean };
+
+type WorkspaceTab = "audit" | "patch" | "drift" | "ledger";
+
+const LAUNCH_SCENARIOS = [
+  {
+    id: "ecommerce_promo",
+    label: "Store Promos",
+    metric: "−$125 / order",
+    hook: "5 stacked coupons + free ship",
+    icon: ShoppingBag,
+  },
+  {
+    id: "ups_carrier_surcharges",
+    label: "UPS Surcharges",
+    metric: "−$264 / parcel",
+    hook: "DIM waiver + volume rebate",
+    icon: Package,
+  },
+  {
+    id: "saas_sla_refund",
+    label: "SaaS SLA & Refunds",
+    metric: "−$32.5k / acct",
+    hook: "Outage credits + 30d refund",
+    icon: Cloud,
+  },
+  {
+    id: "fintech_reg_z_fees",
+    label: "Card Fee Caps",
+    metric: "$395 breach",
+    hook: "Reg Z 25% & MLA 36% caps",
+    icon: CreditCard,
+  },
+] as const;
 
 const INITIAL_STAGES: PipelineStageTelemetry[] = [
   {
@@ -110,6 +157,8 @@ export function DemoWorkbench() {
   const [workosConfigured, setWorkosConfigured] = useState(false);
   const [partnerDrawerOpen, setPartnerDrawerOpen] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("audit");
+  const [urlInput, setUrlInput] = useState("");
   const [request, setRequest] = useState<AuditRequest | null>(null);
   const [audit, setAudit] = useState<AuditResponseData | null>(null);
   const [patch, setPatch] = useState<PatchResponseData | null>(null);
@@ -129,11 +178,6 @@ export function DemoWorkbench() {
   const initHandledRef = useRef(false);
   const [runId, setRunId] = useState(0);
 
-  const exploitRef = useRef<HTMLDivElement>(null);
-  const patchRef = useRef<HTMLDivElement>(null);
-  const driftRef = useRef<HTMLDivElement>(null);
-  const errorRef = useRef<HTMLDivElement>(null);
-
   const activePresetId = request && "presetId" in request ? request.presetId : null;
 
   const patchStage = useCallback(
@@ -150,7 +194,9 @@ export function DemoWorkbench() {
   const runAudit = useCallback(async (next: AuditRequest): Promise<AuditResponseData | null> => {
     const run = ++runRef.current;
     setRunId(run);
+    setActiveTab("audit");
     setRequest(next);
+    if ("url" in next) setUrlInput(next.url);
     setIsAuditing(true);
     setAudit(null);
     setPatch(null);
@@ -198,6 +244,7 @@ export function DemoWorkbench() {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
+      setActiveTab("patch");
       setIsPatching(true);
       setError(null);
       patchStage("patch_unsat", { status: "running" });
@@ -239,6 +286,7 @@ export function DemoWorkbench() {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
+      setActiveTab("drift");
       setDriftPending(direction);
       setError(null);
       patchStage("drift_watch", { status: "running" });
@@ -274,6 +322,17 @@ export function DemoWorkbench() {
     setFocus((prev) => ({ ruleId, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
+  const submitUrl = useCallback(
+    (rawUrl: string) => {
+      const raw = rawUrl.trim();
+      if (!raw || isAuditing) return;
+      const normalized = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+      stopTour();
+      void runAudit({ url: normalized, useAnchorBrowser: false });
+    },
+    [isAuditing, stopTour, runAudit],
+  );
+
   const startGuidedTour = useCallback(async () => {
     const tourId = ++tourRef.current;
     setIsTourRunning(true);
@@ -287,17 +346,15 @@ export function DemoWorkbench() {
       if (highlightRule) {
         setFocus({ ruleId: highlightRule, nonce: 1 });
       }
-      await waitMs(1600);
-      if (tourId !== tourRef.current) return;
-
-      patchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      const patchResult = await runPatch(presetToDemo, currentAudit.convex_audit_id ?? null);
-      if (tourId !== tourRef.current || !patchResult) return;
-
       await waitMs(2200);
       if (tourId !== tourRef.current) return;
 
-      driftRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const patchResult = await runPatch(presetToDemo, currentAudit.convex_audit_id ?? null);
+      if (tourId !== tourRef.current || !patchResult) return;
+
+      await waitMs(2600);
+      if (tourId !== tourRef.current) return;
+
       await runDrift("regression", presetToDemo);
     } finally {
       if (tourId === tourRef.current) {
@@ -306,7 +363,6 @@ export function DemoWorkbench() {
     }
   }, [activePresetId, runAudit, runPatch, runDrift]);
 
-  // Status + optional deep-link trigger (?preset=..., ?url=..., or ?autorun=1)
   useEffect(() => {
     void (async () => {
       try {
@@ -351,21 +407,6 @@ export function DemoWorkbench() {
     }
   }, [searchParams, startGuidedTour, runAudit]);
 
-  useEffect(() => {
-    if (patch && !isTourRunning) {
-      patchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [patch, isTourRunning]);
-
-  useEffect(() => {
-    const el = errorRef.current;
-    if (!error || !el) return;
-    const { top } = el.getBoundingClientRect();
-    if (top < 60 || top > window.innerHeight - 60) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [error]);
-
   const liveUrlPatch = useMemo(
     () =>
       audit?.mode === "live_url" && audit.patch_verification && audit.replay_10k
@@ -406,10 +447,11 @@ export function DemoWorkbench() {
     return DOMAIN_PRESETS.find((p) => p.id === request.presetId)?.label ?? request.presetId;
   }, [request]);
 
+  const isBusy = isAuditing || isPatching || driftPending !== null;
   const hasSession = Boolean(audit || isAuditing);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-paper">
       <HeaderBar
         runtimeStatus={runtimeStatus}
         statusFailed={statusFailed}
@@ -418,88 +460,190 @@ export function DemoWorkbench() {
         onOpenPartners={() => setPartnerDrawerOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1440px] space-y-3 px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-lg font-bold tracking-[-0.02em] text-ink">
-            Live Workbench
-          </h1>
-
-          {isTourRunning ? (
-            <button
-              type="button"
-              onClick={stopTour}
-              className="btn min-h-8 border-loss bg-loss px-3 text-xs text-white hover:not-disabled:opacity-90"
-            >
-              <Square className="size-3 fill-current" />
-              Stop demo
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isAuditing || isPatching || driftPending !== null}
-              onClick={() => void startGuidedTour()}
-              className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:not-disabled:bg-ink-2"
-            >
-              <Play className="size-3 fill-current" />
-              Run 3-step demo
-            </button>
-          )}
-        </div>
-
-        <DomainPresetBar
-          activePresetId={activePresetId}
-          isLiveUrlMode={Boolean(request && "url" in request)}
-          isLoading={isAuditing}
-          anchorMode={
-            runtimeStatus?.partners.find((p) => p.id === "anchorbrowser")?.mode ?? null
-          }
-          onSelectPreset={(presetId) => {
-            stopTour();
-            void runAudit({ presetId });
-          }}
-          onAuditUrl={(url, useAnchorBrowser) => {
-            stopTour();
-            void runAudit({ url, useAnchorBrowser });
-          }}
-        />
-
-        {!hasSession && !error && (
-          <div className="sheet flex flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-            <div className="flex size-10 items-center justify-center rounded-full border border-rule bg-inset text-ink">
-              <Terminal className="size-5" />
+      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
+        {/* TOP WORKSPACE COMMAND BAR */}
+        <section aria-label="Workbench controls" className="sheet overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            {/* Scenario Pills */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sample scenarios">
+              {LAUNCH_SCENARIOS.map((s) => {
+                const Icon = s.icon;
+                const active = activePresetId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={isBusy}
+                    aria-pressed={active}
+                    onClick={() => {
+                      stopTour();
+                      void runAudit({ presetId: s.id });
+                    }}
+                    className={`flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? "border-ink bg-ink text-white"
+                        : "border-rule bg-inset text-ink-2 hover:border-ink hover:bg-sheet hover:text-ink"
+                    }`}
+                  >
+                    <Icon className="size-3.5" />
+                    {s.label}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <p className="text-[15px] font-bold text-ink">
-                Sandbox idle — pick a scenario or paste a URL
-              </p>
-              <p className="mt-1 text-xs text-ink-3">
-                Runs live in Daytona Cloud + Z3 SMT only when you trigger it.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => void runAudit({ presetId: "ecommerce_promo" })}
-                className="btn min-h-10 border-ink bg-ink px-4 text-xs text-white hover:not-disabled:bg-ink-2"
-              >
-                <Play className="size-3.5 fill-current" />
-                Run Store Promos (−$125)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void runAudit({ url: "https://www.convex.dev/pricing", useAnchorBrowser: false })
-                }
-                className="btn min-h-10 px-4 text-xs"
-              >
-                <Globe className="size-3.5" />
-                Audit convex.dev/pricing Live
-              </button>
+
+            {/* Guided 3-Step Run Button */}
+            <div className="flex items-center gap-2">
+              {isTourRunning ? (
+                <button
+                  type="button"
+                  onClick={stopTour}
+                  className="btn min-h-8 border-loss bg-loss px-3 text-xs text-white hover:not-disabled:opacity-90"
+                >
+                  <Square className="size-3 fill-current" />
+                  Stop demo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void startGuidedTour()}
+                  className="btn min-h-8 border-safe bg-safe px-3.5 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
+                >
+                  <Play className="size-3 fill-current" />
+                  Run 3-step demo
+                </button>
+              )}
             </div>
           </div>
-        )}
 
-        {hasSession && (
+          {/* Live URL Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitUrl(urlInput);
+            }}
+            className="flex flex-wrap items-center gap-2 border-t border-rule bg-inset/60 px-4 py-2"
+          >
+            <Globe aria-hidden className="size-3.5 shrink-0 text-ink-3" />
+            <input
+              aria-label="Paste any public pricing URL"
+              type="text"
+              inputMode="url"
+              spellCheck={false}
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Paste any live pricing URL (Firecrawl v2 + Daytona Z3)..."
+              className="h-8 min-w-52 flex-1 rounded-control border border-rule-strong bg-sheet px-2.5 font-mono text-xs placeholder:text-ink-3"
+            />
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => submitUrl("https://www.convex.dev/pricing")}
+              className="btn min-h-8 border-rule bg-sheet px-2.5 text-xs font-medium text-ink-2 hover:text-ink"
+            >
+              Try convex.dev/pricing
+            </button>
+            <button
+              type="submit"
+              disabled={isBusy || !urlInput.trim()}
+              className="btn min-h-8 border-ink bg-ink px-3.5 text-xs text-white hover:not-disabled:bg-ink-2"
+            >
+              Audit URL
+            </button>
+          </form>
+
+          {/* 4-TAB WORKSPACE SWITCHER */}
+          <div
+            role="tablist"
+            aria-label="Workbench stages"
+            className="grid grid-cols-2 border-t border-rule bg-sheet sm:grid-cols-4"
+          >
+            {(
+              [
+                {
+                  id: "audit" as const,
+                  label: "1 · Loophole & Policy",
+                  icon: ShieldAlert,
+                  badge: audit
+                    ? audit.exploits.length > 0
+                      ? money(-audit.exploits[0].exposure_per_order_usd)
+                      : "CLEAN"
+                    : null,
+                  tone: audit && audit.exploits.length > 0 ? "loss" : "safe",
+                },
+                {
+                  id: "patch" as const,
+                  label: "2 · Auto-Patch & 10k",
+                  icon: ShieldCheck,
+                  badge: patch
+                    ? `${patch.patch_verification.invariants_passed}/4 UNSAT`
+                    : liveUrlPatch
+                      ? "UNSAT"
+                      : null,
+                  tone: "safe",
+                },
+                {
+                  id: "drift" as const,
+                  label: "3 · Drift & Watches",
+                  icon: Radar,
+                  badge: drift
+                    ? drift.drift_proof.safe_to_exploitable_regression
+                      ? "DRIFT"
+                      : "PROVEN"
+                    : "6h cron",
+                  tone: drift?.drift_proof.safe_to_exploitable_regression ? "loss" : "neutral",
+                },
+                {
+                  id: "ledger" as const,
+                  label: "4 · Convex Ledger",
+                  icon: Database,
+                  badge: "Live DB",
+                  tone: "neutral",
+                },
+              ] as const
+            ).map((t, idx) => {
+              const Icon = t.icon;
+              const on = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`relative flex items-center justify-between gap-2 border-rule px-4 py-2.5 text-left text-xs transition-colors ${
+                    idx > 0 ? "border-l" : ""
+                  } ${idx > 1 ? "border-t sm:border-t-0" : ""} ${
+                    on ? "bg-sheet font-bold text-ink" : "bg-inset/40 font-medium text-ink-2 hover:bg-sheet hover:text-ink"
+                  }`}
+                >
+                  {on && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-ink" />}
+                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    <Icon className="size-3.5 shrink-0" />
+                    <span className="truncate">{t.label}</span>
+                  </span>
+                  {t.badge && (
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                        t.tone === "loss"
+                          ? "bg-loss-wash text-loss"
+                          : t.tone === "safe"
+                            ? "bg-safe-wash text-safe"
+                            : "bg-inset text-ink-3"
+                      }`}
+                    >
+                      {t.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* LIVE SANDBOX THEATER (Dramatic when solving, 1-line ribbon when idle) */}
+        {(hasSession || isPatching || driftPending !== null) && (
           <SandboxTheater
             activity={sandboxActivity}
             activePresetId={activePresetId}
@@ -515,22 +659,14 @@ export function DemoWorkbench() {
         )}
 
         {error && (
-          <div
-            ref={errorRef}
-            role="alert"
-            className="sheet scroll-mt-20 border-l-[3px] border-l-loss px-5 py-4"
-          >
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <p className="font-semibold">{error.title}</p>
-                <p className="mt-0.5 break-words text-[13px] text-ink-2">{error.message}</p>
+          <div role="alert" className="sheet border-l-[3px] border-l-loss px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold text-ink">{error.title}</p>
+                <p className="mt-0.5 text-xs text-ink-2">{error.message}</p>
               </div>
-              {request && !audit && (
-                <button
-                  type="button"
-                  onClick={() => void runAudit(request)}
-                  className="btn shrink-0"
-                >
+              {request && (
+                <button type="button" onClick={() => void runAudit(request)} className="btn">
                   Try again
                 </button>
               )}
@@ -538,90 +674,202 @@ export function DemoWorkbench() {
           </div>
         )}
 
-        {isAuditing && (
-          <WorkbenchSkeleton url={request && "url" in request ? request.url : null} />
+        {/* TAB 1: LOOPHOLE & SOURCE POLICY (or Visual Mission Launchpad before first run) */}
+        {activeTab === "audit" && (
+          <>
+            {!hasSession && !error && (
+              <section aria-label="Choose a live audit to run" className="space-y-4 py-2">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {LAUNCH_SCENARIOS.map((s) => {
+                    const Icon = s.icon;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => void runAudit({ presetId: s.id })}
+                        className="sheet group flex flex-col justify-between p-5 text-left transition-all hover:-translate-y-0.5 hover:border-ink hover:shadow-md"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="flex size-9 items-center justify-center rounded-lg bg-inset text-ink transition-colors group-hover:bg-ink group-hover:text-white">
+                              <Icon className="size-4" />
+                            </span>
+                            <ArrowUpRight className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
+                          </div>
+                          <h2 className="mt-4 text-sm font-bold text-ink">{s.label}</h2>
+                          <p className="mt-0.5 text-xs text-ink-3">{s.hook}</p>
+                        </div>
+
+                        <div className="mt-5 flex items-baseline justify-between border-t border-rule pt-3">
+                          <span className="font-mono text-lg font-bold text-loss">{s.metric}</span>
+                          <span className="text-xs font-semibold text-ink-2 group-hover:text-ink">
+                            Run live →
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="console-surface flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                      Firecrawl v2 + Daytona Cloud Z3
+                    </p>
+                    <h2 className="mt-1 text-lg font-bold text-console-ink">
+                      Or verify a real production pricing page live
+                    </h2>
+                    <p className="mt-0.5 text-xs text-console-muted">
+                      Scrapes live Markdown, locks verbatim clauses, and checks billing invariants in Z3.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => submitUrl("https://www.convex.dev/pricing")}
+                    className="btn min-h-10 shrink-0 border-white bg-white px-4 text-xs text-ink hover:bg-inset"
+                  >
+                    <Globe className="size-3.5" />
+                    Audit convex.dev/pricing Live
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {audit && (
+              <div
+                key={runId}
+                className="settle grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+              >
+                <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+14px)] lg:self-start">
+                  <VerbatimPolicyViewer
+                    sourceText={audit.source_text}
+                    sourceUrl={audit.source_url}
+                    provenance={audit.provenance}
+                    triggeredRules={triggeredRules}
+                    focus={focus}
+                    onSelectRule={showRule}
+                    presetId={audit.preset_id}
+                    patched={patchedPolicy}
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <ExploitReceiptCard
+                    exploits={audit.exploits}
+                    selectedIndex={exploitIndex}
+                    onSelectExploit={setExploitIndex}
+                    clauses={audit.provenance.clauses}
+                    v1Invariants={audit.v1_invariants}
+                    domainLabel={audit.domain_label}
+                    compilerBadge={audit.compiler_badge}
+                    cleanVerificationSummary={audit.clean_verification_summary}
+                    executionBadge={audit.execution_badge}
+                    engineVersion={audit.engine_version}
+                    presetId={audit.preset_id}
+                    isLivePage={audit.mode === "live_url"}
+                    activeRuleId={focus?.ruleId ?? null}
+                    onJumpToRule={showRule}
+                    hasPatch={Boolean(patch || liveUrlPatch)}
+                    isPatching={isPatching}
+                    onGoToPatch={
+                      !isCleanLivePage && (activePresetId || liveUrlPatch)
+                        ? () => {
+                            if (patch || liveUrlPatch) {
+                              setActiveTab("patch");
+                            } else {
+                              void runPatch();
+                            }
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            )}
+          </>
         )}
 
-        {audit && (
-          <div
-            key={runId}
-            className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]"
-          >
-            <div
-              ref={exploitRef}
-              className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
-            >
-              <ExploitReceiptCard
-                exploits={audit.exploits}
-                selectedIndex={exploitIndex}
-                onSelectExploit={setExploitIndex}
-                clauses={audit.provenance.clauses}
-                v1Invariants={audit.v1_invariants}
-                domainLabel={audit.domain_label}
-                compilerBadge={audit.compiler_badge}
-                cleanVerificationSummary={audit.clean_verification_summary}
-                executionBadge={audit.execution_badge}
-                engineVersion={audit.engine_version}
-                presetId={audit.preset_id}
-                isLivePage={audit.mode === "live_url"}
-                activeRuleId={focus?.ruleId ?? null}
-                onJumpToRule={showRule}
-              />
-            </div>
-
-            <div className="min-w-0 self-start lg:sticky lg:top-[calc(var(--header-h)+12px)] lg:col-start-1 lg:row-span-2 lg:row-start-1">
-              <VerbatimPolicyViewer
-                sourceText={audit.source_text}
-                sourceUrl={audit.source_url}
-                provenance={audit.provenance}
-                triggeredRules={triggeredRules}
-                focus={focus}
-                onSelectRule={showRule}
-                presetId={audit.preset_id}
-                patched={patchedPolicy}
-              />
-            </div>
-
-            {!isCleanLivePage && (
-              <div
-                ref={patchRef}
-                className="min-w-0 scroll-mt-[calc(var(--header-h)+12px)] lg:col-start-2"
-              >
-                <PatchProofCard
-                  patch={patch}
-                  liveUrlPatch={liveUrlPatch}
-                  beforeProofs={audit.v1_invariants?.proofs ?? []}
-                  executionBadge={audit.execution_badge}
-                  presetId={audit.preset_id}
-                  isPatching={isPatching}
-                  canRunPatch={Boolean(activePresetId)}
-                  onRunPatch={() => void runPatch()}
-                />
+        {/* TAB 2: AUTO-PATCH & 10,000-ORDER REPLAY */}
+        {activeTab === "patch" && (
+          <div className="settle">
+            {!audit && !isPatching ? (
+              <div className="sheet flex flex-col items-center gap-3 px-6 py-12 text-center">
+                <Sparkles className="size-6 text-safe" />
+                <h2 className="text-base font-bold text-ink">
+                  Run any scenario first to auto-patch and prove it safe
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void runAudit({ presetId: "ecommerce_promo" })}
+                  className="btn min-h-10 border-ink bg-ink px-4 text-xs text-white hover:bg-ink-2"
+                >
+                  Run Store Promos (−$125)
+                </button>
               </div>
+            ) : isCleanLivePage ? (
+              <div className="sheet border-t-[3px] border-t-safe p-6 text-center">
+                <ShieldCheck className="mx-auto size-8 text-safe" />
+                <h2 className="mt-2 text-lg font-bold text-ink">
+                  Already verified clean — no patch required
+                </h2>
+                <p className="mt-1 text-xs text-ink-2">
+                  Z3 proved 4/4 billing integrity invariants UNSAT with 0 stacking loopholes.
+                </p>
+              </div>
+            ) : (
+              <PatchProofCard
+                patch={patch}
+                liveUrlPatch={liveUrlPatch}
+                beforeProofs={audit?.v1_invariants?.proofs ?? []}
+                executionBadge={audit?.execution_badge ?? "Daytona Cloud Sandbox"}
+                presetId={audit?.preset_id}
+                isPatching={isPatching}
+                canRunPatch={Boolean(activePresetId)}
+                onRunPatch={() => void runPatch()}
+                onGoToDrift={
+                  activePresetId
+                    ? () => {
+                        setActiveTab("drift");
+                        if (!drift) void runDrift("regression");
+                      }
+                    : undefined
+                }
+              />
             )}
           </div>
         )}
 
-        <div ref={driftRef} className="scroll-mt-[calc(var(--header-h)+12px)] pb-6">
-          <DriftWatchPanel
-            key={`drift-${runId}`}
-            presetId={audit?.preset_id}
-            auditTitle={audit?.name}
-            sourceUrl={audit?.source_url ?? "https://www.convex.dev/pricing"}
-            driftTitle={audit?.drift_scenario?.title}
-            driftData={drift}
-            pending={driftPending}
-            onRunDrift={(direction) => void runDrift(direction)}
-            onLoadPreset={(presetId) => {
-              stopTour();
-              void runAudit({ presetId });
-            }}
-            onLoadUrl={(url) => {
-              stopTour();
-              void runAudit({ url, useAnchorBrowser: false });
-            }}
-          />
-        </div>
+        {/* TAB 3: DRIFT SIMULATOR & LIVE CONVEX URL WATCHES */}
+        {activeTab === "drift" && (
+          <div className="settle">
+            <DriftWatchPanel
+              key={`drift-${runId}`}
+              presetId={audit?.preset_id}
+              auditTitle={audit?.name}
+              sourceUrl={audit?.source_url ?? "https://www.convex.dev/pricing"}
+              driftTitle={audit?.drift_scenario?.title}
+              driftData={drift}
+              pending={driftPending}
+              onRunDrift={(direction) => void runDrift(direction)}
+            />
+          </div>
+        )}
+
+        {/* TAB 4: CONVEX LIVE AUDIT LEDGER & FULL-TEXT CLAUSE SEARCH */}
+        {activeTab === "ledger" && (
+          <div className="settle">
+            <ConvexLiveHistoryBar
+              onLoadPreset={(presetId) => {
+                stopTour();
+                void runAudit({ presetId });
+              }}
+              onLoadUrl={(url) => {
+                stopTour();
+                void runAudit({ url, useAnchorBrowser: false });
+              }}
+            />
+          </div>
+        )}
       </main>
 
       <PartnerStackDrawer

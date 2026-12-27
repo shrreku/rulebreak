@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  CheckCircle2,
+  ArrowUpRight,
+  Check,
   Cloud,
   Cpu,
   CreditCard,
@@ -13,264 +14,295 @@ import {
   Package,
   Play,
   Radar,
-  ShieldAlert,
-  ShieldCheck,
   ShoppingBag,
+  X,
 } from "lucide-react";
+import { InteractiveCartPreview } from "./InteractiveCartPreview";
 
-const PREVIEW_STEPS = [
+const SCENARIOS = [
   {
-    badge: "1 · LOOPHOLE CAUGHT",
-    tone: "loss" as const,
-    title: "$200 cart + 5 stacked codes + Free Ship",
-    metric: "−$125.00",
-    metricSub: "lost per order · $1.25M / 10k",
-    footer: "SAT · solved in 32 ms inside Daytona Cloud",
+    id: "ecommerce_promo",
+    label: "Store Promos",
+    metric: "−$125",
+    unit: "/ order",
+    detail: "5 stacked codes + free ship",
+    saved: "$82k saved / 10k",
+    icon: ShoppingBag,
   },
   {
-    badge: "2 · AUTO-PATCH PROVEN",
-    tone: "safe" as const,
-    title: "Mutual exclusivity + 30% cap + post-discount floor",
-    metric: "4/4 UNSAT",
-    metricSub: "0 exploits across ∞ orders · $82,063 saved",
-    footer: "UNSAT · proof bundle saved to Convex Storage",
+    id: "ups_carrier_surcharges",
+    label: "UPS Surcharges",
+    metric: "−$264",
+    unit: "/ parcel",
+    detail: "DIM waiver + volume rebate",
+    saved: "$131k saved / 10k",
+    icon: Package,
   },
   {
-    badge: "3 · SILENT EDIT CAUGHT",
-    tone: "loss" as const,
-    title: "Unreviewed promo edit reopens shipping waiver leak",
-    metric: "1 FLIP",
-    metricSub: "SAFE → EXPLOITABLE witness found automatically",
-    footer: "Convex 6h cron + Firecrawl v2 drift monitor",
+    id: "saas_sla_refund",
+    label: "SaaS SLA & Refunds",
+    metric: "−$32.5k",
+    unit: "/ account",
+    detail: "Outage credits + 30d refund",
+    saved: "$7.1M saved / 10k",
+    icon: Cloud,
   },
-];
-
-const QUICK_SCENARIOS = [
-  { id: "ecommerce_promo", label: "Store Promos", teaser: "−$125", icon: ShoppingBag },
-  { id: "ups_carrier_surcharges", label: "UPS Surcharges", teaser: "−$264", icon: Package },
-  { id: "saas_sla_refund", label: "SaaS SLA & Refunds", teaser: "−$32.5k", icon: Cloud },
-  { id: "fintech_reg_z_fees", label: "Card Fee Caps", teaser: "$395", icon: CreditCard },
+  {
+    id: "fintech_reg_z_fees",
+    label: "Card Fee Caps",
+    metric: "$395",
+    unit: "breach",
+    detail: "Reg Z 25% & MLA 36% caps",
+    saved: "$190k saved / 10k",
+    icon: CreditCard,
+  },
 ] as const;
 
 export function LandingHero() {
-  const [activeStep, setActiveStep] = useState(0);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = setInterval(() => {
-      setActiveStep((prev) => (prev + 1) % PREVIEW_STEPS.length);
-    }, 3400);
-    return () => clearInterval(id);
-  }, []);
-
-  const current = PREVIEW_STEPS[activeStep];
-
   return (
-    <div className="mx-auto max-w-[1240px] space-y-12 px-4 py-10 sm:px-6 sm:py-16">
-      {/* Main 2-Column Hero */}
-      <section aria-label="RuleBreak overview" className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14">
-        <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-rule bg-sheet px-3 py-1 font-mono text-[11px] font-medium text-ink-2">
-            <span className="size-2 rounded-full bg-safe" />
-            Convex · Daytona · Firecrawl · Z3 SMT
-          </span>
-
-          <h1 className="mt-5 text-[clamp(2.15rem,1.4rem+2.8vw,3.5rem)] font-bold leading-[1.05] tracking-[-0.03em] text-ink text-balance">
-            Find the one order that{" "}
-            <span className="text-loss">breaks your pricing.</span>
-          </h1>
-
-          <p className="mt-4 max-w-[44ch] text-[15px] leading-relaxed text-ink-2">
-            RuleBreak locks pricing rules word-for-word, mathematically proves money-losing
-            loopholes in a cloud sandbox, and proves a 1-click fix across every possible order.
-          </p>
-
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link
-              href="/demo"
-              className="btn min-h-11 border-ink bg-ink px-5 text-sm text-white hover:bg-ink-2"
-            >
-              Open Live Workbench
-              <ArrowRight className="size-4" />
-            </Link>
-            <Link
-              href="/demo?autorun=1"
-              className="btn min-h-11 px-5 text-sm"
-            >
-              <Play className="size-3.5 fill-current" />
-              Watch 3-step live run
-            </Link>
-          </div>
-        </div>
-
-        {/* Animated Proof Preview Card */}
-        <div className="console-surface relative overflow-hidden p-5 shadow-sm">
-          <div
-            aria-hidden
-            className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-transparent via-emerald-400/10 to-transparent"
-          />
-
-          <div className="flex items-center justify-between gap-2 border-b border-console-rule pb-3 font-mono text-[11px] text-console-muted">
-            <span className="flex items-center gap-2">
-              <Cpu className="size-3.5 text-emerald-400" />
-              <span className="font-semibold text-console-ink">rulebreak-z3-sandbox</span>
-            </span>
-            <div className="flex items-center gap-1" role="tablist" aria-label="Preview steps">
-              {PREVIEW_STEPS.map((s, idx) => (
-                <button
-                  key={s.badge}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === activeStep}
-                  aria-label={`Step ${idx + 1}`}
-                  onClick={() => setActiveStep(idx)}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === activeStep ? "w-6 bg-emerald-400" : "w-2 bg-console-rule hover:bg-console-muted"
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 font-mono text-xs">
-            <div
-              className={`rounded border p-3 transition-all ${
-                activeStep === 0 || activeStep === 2
-                  ? "border-rose-500/60 bg-rose-500/10"
-                  : "border-console-rule bg-console-2 opacity-65"
-              }`}
-            >
-              <span className="flex items-center gap-1 text-[10px] text-rose-300">
-                <ShieldAlert className="size-3" />
-                OLD POLICY (v1)
-              </span>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-rose-400">−$125.00</p>
-              <p className="mt-0.5 text-[10px] text-console-muted">5 codes + free ship</p>
-            </div>
-
-            <ArrowRight aria-hidden className="size-4 text-console-muted" />
-
-            <div
-              className={`rounded border p-3 transition-all ${
-                activeStep === 1
-                  ? "border-emerald-400/70 bg-emerald-500/15"
-                  : "border-console-rule bg-console-2 opacity-65"
-              }`}
-            >
-              <span className="flex items-center gap-1 text-[10px] text-emerald-300">
-                <ShieldCheck className="size-3" />
-                PATCHED (v2)
-              </span>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-emerald-400">$0 loss</p>
-              <p className="mt-0.5 text-[10px] text-console-muted">4/4 UNSAT · +$82k saved</p>
-            </div>
-          </div>
-
-          <div
-            key={activeStep}
-            className="settle mt-4 rounded border border-console-rule bg-console-2 p-3.5"
-          >
-            <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-              <span
-                className={`font-semibold ${
-                  current.tone === "safe" ? "text-emerald-400" : "text-rose-400"
-                }`}
-              >
-                {current.badge}
-              </span>
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                  current.tone === "safe"
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : "bg-rose-500/20 text-rose-300"
-                }`}
-              >
-                {current.metric}
-              </span>
-            </div>
-            <p className="mt-1.5 font-sans text-[13px] font-medium text-console-ink">
-              {current.title}
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-console-muted">
-              {current.metricSub}
-            </p>
-          </div>
-
-          <p className="mt-3 flex items-center gap-1.5 font-mono text-[11px] text-console-muted">
-            <CheckCircle2 className="size-3 text-emerald-400" />
-            {current.footer}
-          </p>
-        </div>
-      </section>
-
-      {/* 3 Minimal Visual Pillars */}
-      <section aria-label="Core capabilities" className="grid gap-3 sm:grid-cols-3">
-        <div className="sheet flex items-start gap-3 p-4">
-          <FileCheck2 className="mt-0.5 size-5 shrink-0 text-ink" />
+    <div className="bg-dot-grid">
+      <div className="mx-auto max-w-[1260px] space-y-20 px-4 py-12 sm:px-6 sm:py-20">
+        {/* HERO SECTION */}
+        <section
+          aria-label="RuleBreak Hero"
+          className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14"
+        >
           <div>
-            <h2 className="text-sm font-bold text-ink">100% Exact Citations</h2>
-            <p className="mt-0.5 text-xs text-ink-2">
-              Every rule matches the source policy character-for-character. Zero AI guesswork.
+            <div className="inline-flex items-center gap-2 rounded-full border border-rule bg-sheet px-3 py-1 font-mono text-[11px] font-medium text-ink-2 shadow-2xs">
+              <span className="relative flex size-2">
+                <span className="beacon-ring absolute inline-flex size-full rounded-full bg-safe-glow" />
+                <span className="relative inline-flex size-2 rounded-full bg-safe" />
+              </span>
+              Formal Z3 Math · Daytona Sandboxes · Convex · Firecrawl
+            </div>
+
+            <h1 className="mt-6 text-[clamp(2.35rem,1.5rem+3.1vw,3.75rem)] font-bold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
+              Catch pricing loopholes{" "}
+              <span className="text-loss">before customers do.</span>
+            </h1>
+
+            <p className="mt-5 max-w-[42ch] text-base leading-relaxed text-ink-2">
+              Paste any promo terms, carrier tariff, or SaaS pricing URL. RuleBreak proves the exact
+              losing order with math — then proves a 1-click fix across infinite orders.
             </p>
-          </div>
-        </div>
 
-        <div className="sheet flex items-start gap-3 p-4">
-          <Cpu className="mt-0.5 size-5 shrink-0 text-safe" />
-          <div>
-            <h2 className="text-sm font-bold text-ink">Daytona + Z3 Math Prover</h2>
-            <p className="mt-0.5 text-xs text-ink-2">
-              Proves exact loopholes and universal UNSAT fixes inside an isolated cloud sandbox.
-            </p>
-          </div>
-        </div>
-
-        <div className="sheet flex items-start gap-3 p-4">
-          <Radar className="mt-0.5 size-5 shrink-0 text-loss" />
-          <div>
-            <h2 className="text-sm font-bold text-ink">Convex Drift Guard</h2>
-            <p className="mt-0.5 text-xs text-ink-2">
-              Stores proof bundles, full-text clause search, and 6-hour Firecrawl watches.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Jump into Any Live Scenario or Live URL */}
-      <section aria-label="Jump straight into a live test" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-ink">Jump straight into a live scenario</h2>
-          <Link
-            href="/demo?url=https%3A%2F%2Fwww.convex.dev%2Fpricing"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink"
-          >
-            <Globe className="size-3.5" />
-            Or audit convex.dev/pricing live →
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {QUICK_SCENARIOS.map((s) => {
-            const Icon = s.icon;
-            return (
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                key={s.id}
-                href={`/demo?preset=${s.id}`}
-                className="sheet group flex items-center justify-between gap-2 px-4 py-3 transition-colors hover:border-ink"
+                href="/demo"
+                className="btn min-h-12 border-ink bg-ink px-6 text-sm text-white shadow-sm hover:bg-ink-2"
               >
-                <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink">
-                  <Icon className="size-4 shrink-0 text-ink-2 group-hover:text-ink" />
-                  <span className="truncate">{s.label}</span>
-                </span>
-                <span className="shrink-0 rounded bg-loss-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-loss">
-                  {s.teaser}
-                </span>
+                Launch Live Workbench
+                <ArrowRight className="size-4" />
               </Link>
-            );
-          })}
-        </div>
-      </section>
+              <Link href="/demo?autorun=1" className="btn min-h-12 px-5 text-sm shadow-2xs">
+                <Play className="size-3.5 fill-current" />
+                Watch 3-step live run
+              </Link>
+            </div>
+
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule pt-5 font-mono text-xs text-ink-3">
+              <span>
+                <strong className="text-ink">100%</strong> exact quote citations
+              </span>
+              <span>
+                <strong className="text-ink">&lt;50 ms</strong> Z3 math proofs
+              </span>
+              <span>
+                <strong className="text-ink">Zero</strong> login required
+              </span>
+            </div>
+          </div>
+
+          <InteractiveCartPreview />
+        </section>
+
+        {/* VISUAL BENTO: HOW IT WORKS (VISUALS > WORDS) */}
+        <section aria-label="How RuleBreak works" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                How it works
+              </span>
+              <h2 className="mt-1 text-2xl font-bold tracking-[-0.025em] text-ink">
+                Mathematical proof, not AI guesswork.
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {/* Bento 1: Verbatim Gate Visual */}
+            <div className="sheet flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-inset text-ink">
+                    <FileCheck2 className="size-4" />
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-3">01 · CITATIONS</span>
+                </div>
+                <h3 className="mt-4 text-base font-bold text-ink">Exact Verbatim Lock</h3>
+                <p className="mt-1 text-xs text-ink-2">
+                  Paraphrased or hallucinated rules are rejected before the solver ever runs.
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-2 rounded-lg border border-rule bg-inset p-3 font-mono text-[11px]">
+                <div className="flex items-center justify-between gap-2 rounded bg-safe-wash px-2.5 py-1.5 text-safe">
+                  <span className="truncate">&ldquo;WELCOME20 takes 20% off&rdquo;</span>
+                  <Check className="size-3.5 shrink-0" strokeWidth={3} />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded bg-loss-wash px-2.5 py-1.5 text-loss line-through">
+                  <span className="truncate">&ldquo;WELCOME20 takes 25% off&rdquo;</span>
+                  <X className="size-3.5 shrink-0" strokeWidth={3} />
+                </div>
+              </div>
+            </div>
+
+            {/* Bento 2: Z3 Infinite Search Visual */}
+            <div className="sheet flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-safe-wash text-safe">
+                    <Cpu className="size-4" />
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-3">02 · DAYTONA + Z3</span>
+                </div>
+                <h3 className="mt-4 text-base font-bold text-ink">Proves Across ∞ Inputs</h3>
+                <p className="mt-1 text-xs text-ink-2">
+                  Executes Z3 SMT inside isolated Daytona sandboxes — no brute-force sampling.
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-2.5 rounded-lg border border-rule bg-inset p-3 font-mono text-[11px]">
+                <div>
+                  <div className="flex justify-between text-ink-3">
+                    <span>Manual QA tests</span>
+                    <span>12 cases</span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-rule">
+                    <div className="h-full w-[14%] rounded-full bg-ink-3" />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between font-semibold text-safe">
+                    <span>RuleBreak Z3 SMT</span>
+                    <span>∞ inputs · 4/4 UNSAT</span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-safe-line">
+                    <div className="h-full w-full rounded-full bg-safe" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bento 3: Convex Replay & Drift Visual */}
+            <div className="sheet flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-loss-wash text-loss">
+                    <Radar className="size-4" />
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-3">03 · CONVEX + FIRECRAWL</span>
+                </div>
+                <h3 className="mt-4 text-base font-bold text-ink">10k Replay &amp; 6h Watch</h3>
+                <p className="mt-1 text-xs text-ink-2">
+                  Quantifies savings, stores proof bundles in Convex, and watches live URLs.
+                </p>
+              </div>
+
+              <div className="mt-5 rounded-lg border border-rule bg-inset p-3 font-mono text-[11px]">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-loss">v1: −$82,063</span>
+                  <span className="font-bold text-safe">v2: $0 lost</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between border-t border-rule pt-2 text-[10px] text-ink-3">
+                  <span>Convex Storage · .json</span>
+                  <span className="font-semibold text-safe">● 6h cron live</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* REAL-WORLD SCENARIOS SHOWCASE */}
+        <section aria-label="Real-world loopholes" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                Live Scenarios
+              </span>
+              <h2 className="mt-1 text-2xl font-bold tracking-[-0.025em] text-ink">
+                Click any scenario to run it live in Daytona Cloud.
+              </h2>
+            </div>
+
+            <Link
+              href="/demo?url=https%3A%2F%2Fwww.convex.dev%2Fpricing"
+              className="btn min-h-9 px-3.5 text-xs"
+            >
+              <Globe className="size-3.5" />
+              Audit convex.dev/pricing live
+              <ArrowUpRight className="size-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {SCENARIOS.map((s) => {
+              const Icon = s.icon;
+              return (
+                <Link
+                  key={s.id}
+                  href={`/demo?preset=${s.id}`}
+                  className="sheet group flex flex-col justify-between p-5 transition-all hover:-translate-y-0.5 hover:border-ink hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex size-9 items-center justify-center rounded-lg bg-inset text-ink transition-colors group-hover:bg-ink group-hover:text-white">
+                        <Icon className="size-4" />
+                      </span>
+                      <ArrowUpRight className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
+                    </div>
+
+                    <h3 className="mt-4 text-sm font-bold text-ink">{s.label}</h3>
+                    <p className="mt-0.5 text-xs text-ink-3">{s.detail}</p>
+                  </div>
+
+                  <div className="mt-5 border-t border-rule pt-3">
+                    <p className="font-mono text-2xl font-bold tracking-[-0.02em] text-loss">
+                      {s.metric}
+                      <span className="ml-1 text-xs font-normal text-ink-3">{s.unit}</span>
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] font-semibold text-safe">
+                      {s.saved}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* CLOSING CTA BANNER */}
+        <section
+          aria-label="Get started"
+          className="console-surface flex flex-col items-start justify-between gap-6 p-7 sm:flex-row sm:items-center sm:p-9"
+        >
+          <div>
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-console-ink">
+              Ready to test your own pricing page?
+            </h2>
+            <p className="mt-1 text-sm text-console-muted">
+              Paste any public URL or run our 4 real-world benchmarks — live in seconds.
+            </p>
+          </div>
+          <Link
+            href="/demo"
+            className="btn min-h-11 shrink-0 border-white bg-white px-6 text-sm text-ink hover:bg-inset"
+          >
+            Open Live Workbench
+            <ArrowRight className="size-4" />
+          </Link>
+        </section>
+      </div>
     </div>
   );
 }

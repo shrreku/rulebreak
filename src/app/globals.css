@@ -1,50 +1,50 @@
 @import "tailwindcss";
 
 /*
- * Colour carries meaning, so there are only two semantic hues:
- *   loss = an exploit Z3 proved, or money lost
- *   safe = an invariant Z3 proved UNSAT, or money kept
- * Plus a dark obsidian instrument surface for the live Daytona + Z3 sandbox console.
+ * Visual System:
+ *   Warm alabaster paper canvas + crisp elevated white sheets +
+ *   dark obsidian instrument console for the live Daytona + Z3 sandbox.
+ *   Two strict semantic accents: crimson (proven loss) & emerald (UNSAT safe).
  */
 @theme {
-  --color-paper: #f1f2ef;
+  --color-paper: #f7f7f4;
   --color-sheet: #ffffff;
-  --color-inset: #f7f8f5;
-  --color-rule: #dcded8;
-  --color-rule-strong: #b4b8af;
-  --color-ink: #15181a;
-  --color-ink-2: #464c4e;
-  --color-ink-3: #666d6e;
+  --color-inset: #f2f3ef;
+  --color-rule: #e2e4de;
+  --color-rule-strong: #c2c6bc;
+  --color-ink: #111418;
+  --color-ink-2: #444b52;
+  --color-ink-3: #6b727a;
 
-  --color-console: #0f1419;
-  --color-console-2: #171e26;
-  --color-console-rule: #26313d;
-  --color-console-ink: #e8eef4;
-  --color-console-muted: #8b98a5;
+  --color-console: #0b0f14;
+  --color-console-2: #121820;
+  --color-console-rule: #1f2a37;
+  --color-console-ink: #edf2f7;
+  --color-console-muted: #8a99ad;
 
-  --color-loss: #a80f26;
-  --color-loss-wash: #fbeaec;
-  --color-loss-line: #e6b3ba;
-  --color-loss-glow: #f43f5e;
+  --color-loss: #be123c;
+  --color-loss-wash: #fff1f2;
+  --color-loss-line: #fecdd3;
+  --color-loss-glow: #fb7185;
 
-  --color-safe: #0b6846;
-  --color-safe-deep: #07523a;
-  --color-safe-wash: #e6f3ec;
-  --color-safe-line: #a5d0ba;
-  --color-safe-mark: #1a9468;
+  --color-safe: #047857;
+  --color-safe-deep: #065f46;
+  --color-safe-wash: #ecfdf5;
+  --color-safe-line: #a7f3d0;
+  --color-safe-mark: #10b981;
   --color-safe-glow: #34d399;
 
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-plex-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Menlo, Consolas, monospace;
 
-  --radius-sheet: 6px;
-  --radius-control: 4px;
+  --radius-sheet: 10px;
+  --radius-control: 7px;
 }
 
 :root {
   color-scheme: light;
-  --header-h: 53px;
+  --header-h: 56px;
 }
 
 html {
@@ -59,6 +59,11 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(circle, rgba(17, 20, 24, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 @layer base {
@@ -87,6 +92,7 @@ body {
   background-color: var(--color-sheet);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-sheet);
+  box-shadow: 0 1px 2px rgba(17, 20, 24, 0.03);
 }
 
 @layer components {
@@ -107,6 +113,7 @@ body {
     transition:
       background-color 140ms ease-out,
       border-color 140ms ease-out,
+      color 140ms ease-out,
       transform 120ms ease-out,
       box-shadow 140ms ease-out;
   }
@@ -124,10 +131,11 @@ body {
   }
 
   .console-surface {
-    background-color: var(--color-console);
+    background: linear-gradient(180deg, #0d1218 0%, #090d12 100%);
     color: var(--color-console-ink);
     border: 1px solid var(--color-console-rule);
     border-radius: var(--radius-sheet);
+    box-shadow: 0 14px 36px -16px rgba(9, 13, 18, 0.45);
   }
 }
 
@@ -136,7 +144,6 @@ body {
   scrollbar-color: var(--color-rule-strong) transparent;
 }
 
-/* Fires each time a clause is opened from the receipt, margin, or search. */
 @keyframes clause-flash {
   0%,
   40% {
@@ -165,17 +172,17 @@ body {
 }
 
 .settle {
-  animation: settle 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: settle 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes stagger-in {
   from {
     opacity: 0;
-    transform: translateX(-6px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -193,7 +200,7 @@ body {
 }
 
 .sweep {
-  animation: sweep 1.25s ease-in-out infinite;
+  animation: sweep 1.2s ease-in-out infinite;
 }
 
 @keyframes scan-beam {
@@ -202,19 +209,19 @@ body {
     opacity: 0;
   }
   20% {
-    opacity: 0.75;
+    opacity: 0.9;
   }
   80% {
-    opacity: 0.75;
+    opacity: 0.9;
   }
   100% {
-    transform: translateY(420%);
+    transform: translateY(450%);
     opacity: 0;
   }
 }
 
 .scan-beam {
-  animation: scan-beam 2.2s ease-in-out infinite;
+  animation: scan-beam 2.4s ease-in-out infinite;
 }
 
 @keyframes pulse-beacon {
@@ -224,7 +231,7 @@ body {
     opacity: 0.9;
   }
   50% {
-    transform: scale(1.9);
+    transform: scale(2.1);
     opacity: 0;
   }
 }
@@ -236,15 +243,15 @@ body {
 @keyframes cta-nudge {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(11, 104, 70, 0.35);
+    box-shadow: 0 0 0 0 rgba(4, 120, 87, 0.35);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(11, 104, 70, 0);
+    box-shadow: 0 0 0 7px rgba(4, 120, 87, 0);
   }
 }
 
 .cta-pulse-safe {
-  animation: cta-nudge 2.4s ease-in-out infinite;
+  animation: cta-nudge 2.3s ease-in-out infinite;
 }
 
 @keyframes cursor-blink {
@@ -271,7 +278,7 @@ body {
 .skeleton {
   display: block;
   background-color: #e6e8e3;
-  border-radius: 2px;
+  border-radius: 4px;
   animation: skeleton 1.5s ease-in-out infinite;
 }
 
@@ -302,7 +309,8 @@ body {
 }
 
 .drawer::backdrop {
-  background: rgb(21 24 26 / 0.4);
+  background: rgb(17 20 24 / 0.45);
+  backdrop-filter: blur(2px);
 }
 
 @keyframes drawer-in {

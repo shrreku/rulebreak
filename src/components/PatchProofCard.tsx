@@ -24,6 +24,7 @@ interface PatchProofCardProps {
   isPatching: boolean;
   canRunPatch: boolean;
   onRunPatch: () => void;
+  onGoToDrift?: () => void;
 }
 
 export function PatchProofCard({
@@ -35,6 +36,7 @@ export function PatchProofCard({
   isPatching,
   canRunPatch,
   onRunPatch,
+  onGoToDrift,
 }: PatchProofCardProps) {
   const [showDiff, setShowDiff] = useState(false);
 
@@ -242,6 +244,15 @@ export function PatchProofCard({
                   className="btn min-h-8 px-3 text-xs font-medium"
                 >
                   {showDiff ? "Hide diff" : "View diff"}
+                </button>
+              )}
+              {onGoToDrift && (
+                <button
+                  type="button"
+                  onClick={onGoToDrift}
+                  className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:bg-ink-2"
+                >
+                  Next: Test Silent Edit →
                 </button>
               )}
             </div>
