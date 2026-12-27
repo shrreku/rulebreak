@@ -1,22 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  ArrowDown,
   ArrowRight,
   CheckCircle2,
+  Cloud,
   Cpu,
+  CreditCard,
   FileCheck2,
+  Globe,
+  Package,
   Play,
   Radar,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
 } from "lucide-react";
-
-interface LandingHeroProps {
-  onGoToDemo: () => void;
-  onStartAutoDemo: () => void;
-}
 
 const PREVIEW_STEPS = [
   {
@@ -45,7 +45,14 @@ const PREVIEW_STEPS = [
   },
 ];
 
-export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
+const QUICK_SCENARIOS = [
+  { id: "ecommerce_promo", label: "Store Promos", teaser: "−$125", icon: ShoppingBag },
+  { id: "ups_carrier_surcharges", label: "UPS Surcharges", teaser: "−$264", icon: Package },
+  { id: "saas_sla_refund", label: "SaaS SLA & Refunds", teaser: "−$32.5k", icon: Cloud },
+  { id: "fintech_reg_z_fees", label: "Card Fee Caps", teaser: "$395", icon: CreditCard },
+] as const;
+
+export function LandingHero() {
   const [activeStep, setActiveStep] = useState(0);
 
   useEffect(() => {
@@ -60,46 +67,44 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
   const current = PREVIEW_STEPS[activeStep];
 
   return (
-    <section id="overview" aria-label="RuleBreak landing" className="space-y-6 pb-8 pt-6 sm:pt-10">
-      <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
-        {/* Left: Crisp Hero Copy */}
+    <div className="mx-auto max-w-[1240px] space-y-12 px-4 py-10 sm:px-6 sm:py-16">
+      {/* Main 2-Column Hero */}
+      <section aria-label="RuleBreak overview" className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-rule bg-sheet px-3 py-1 font-mono text-[11px] font-medium text-ink-2">
             <span className="size-2 rounded-full bg-safe" />
             Convex · Daytona · Firecrawl · Z3 SMT
           </span>
 
-          <h1 className="mt-4 text-[clamp(2rem,1.4rem+2.5vw,3.25rem)] font-bold leading-[1.06] tracking-[-0.03em] text-ink text-balance">
+          <h1 className="mt-5 text-[clamp(2.15rem,1.4rem+2.8vw,3.5rem)] font-bold leading-[1.05] tracking-[-0.03em] text-ink text-balance">
             Find the one order that{" "}
             <span className="text-loss">breaks your pricing.</span>
           </h1>
 
-          <p className="mt-4 max-w-[46ch] text-[15px] leading-relaxed text-ink-2">
-            RuleBreak reads pricing terms word-for-word, mathematically proves money-losing
+          <p className="mt-4 max-w-[44ch] text-[15px] leading-relaxed text-ink-2">
+            RuleBreak locks pricing rules word-for-word, mathematically proves money-losing
             loopholes in a cloud sandbox, and proves a 1-click fix across every possible order.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onGoToDemo}
-              className="btn min-h-11 border-ink bg-ink px-5 text-sm text-white hover:not-disabled:bg-ink-2"
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <Link
+              href="/demo"
+              className="btn min-h-11 border-ink bg-ink px-5 text-sm text-white hover:bg-ink-2"
             >
-              Try Live Demo
-              <ArrowDown className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onStartAutoDemo}
+              Open Live Workbench
+              <ArrowRight className="size-4" />
+            </Link>
+            <Link
+              href="/demo?autorun=1"
               className="btn min-h-11 px-5 text-sm"
             >
               <Play className="size-3.5 fill-current" />
               Watch 3-step live run
-            </button>
+            </Link>
           </div>
         </div>
 
-        {/* Right: Interactive Animated Proof Visual (zero API call on load) */}
+        {/* Animated Proof Preview Card */}
         <div className="console-surface relative overflow-hidden p-5 shadow-sm">
           <div
             aria-hidden
@@ -128,7 +133,6 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
             </div>
           </div>
 
-          {/* Animated Before -> After visual flow */}
           <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 font-mono text-xs">
             <div
               className={`rounded border p-3 transition-all ${
@@ -163,7 +167,6 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
             </div>
           </div>
 
-          {/* Active Step Spotlight */}
           <div
             key={activeStep}
             className="settle mt-4 rounded border border-console-rule bg-console-2 p-3.5"
@@ -194,23 +197,21 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
             </p>
           </div>
 
-          <p className="mt-3 flex items-center justify-between font-mono text-[11px] text-console-muted">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="size-3 text-emerald-400" />
-              {current.footer}
-            </span>
+          <p className="mt-3 flex items-center gap-1.5 font-mono text-[11px] text-console-muted">
+            <CheckCircle2 className="size-3 text-emerald-400" />
+            {current.footer}
           </p>
         </div>
-      </div>
+      </section>
 
       {/* 3 Minimal Visual Pillars */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Core capabilities" className="grid gap-3 sm:grid-cols-3">
         <div className="sheet flex items-start gap-3 p-4">
           <FileCheck2 className="mt-0.5 size-5 shrink-0 text-ink" />
           <div>
             <h2 className="text-sm font-bold text-ink">100% Exact Citations</h2>
             <p className="mt-0.5 text-xs text-ink-2">
-              Every rule links character-for-character to the source policy. Zero AI guesswork.
+              Every rule matches the source policy character-for-character. Zero AI guesswork.
             </p>
           </div>
         </div>
@@ -220,7 +221,7 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
           <div>
             <h2 className="text-sm font-bold text-ink">Daytona + Z3 Math Prover</h2>
             <p className="mt-0.5 text-xs text-ink-2">
-              Proves exact loopholes and universal UNSAT fixes inside a cloud sandbox.
+              Proves exact loopholes and universal UNSAT fixes inside an isolated cloud sandbox.
             </p>
           </div>
         </div>
@@ -234,7 +235,42 @@ export function LandingHero({ onGoToDemo, onStartAutoDemo }: LandingHeroProps) {
             </p>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      {/* Quick Jump into Any Live Scenario or Live URL */}
+      <section aria-label="Jump straight into a live test" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-bold text-ink">Jump straight into a live scenario</h2>
+          <Link
+            href="/demo?url=https%3A%2F%2Fwww.convex.dev%2Fpricing"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink"
+          >
+            <Globe className="size-3.5" />
+            Or audit convex.dev/pricing live →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {QUICK_SCENARIOS.map((s) => {
+            const Icon = s.icon;
+            return (
+              <Link
+                key={s.id}
+                href={`/demo?preset=${s.id}`}
+                className="sheet group flex items-center justify-between gap-2 px-4 py-3 transition-colors hover:border-ink"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink">
+                  <Icon className="size-4 shrink-0 text-ink-2 group-hover:text-ink" />
+                  <span className="truncate">{s.label}</span>
+                </span>
+                <span className="shrink-0 rounded bg-loss-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-loss">
+                  {s.teaser}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+    </div>
   );
 }

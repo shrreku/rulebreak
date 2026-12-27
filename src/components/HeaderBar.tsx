@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { PartnerMode, RuntimeStatusResponse } from "@/lib/types";
 import { ModeDot } from "./ui";
 
@@ -21,6 +23,8 @@ export function HeaderBar({
   workosConfigured,
   onOpenPartners,
 }: HeaderBarProps) {
+  const pathname = usePathname();
+  const onDemo = pathname?.startsWith("/demo");
   const partners = runtimeStatus?.partners ?? [];
   const cloudCount = partners.filter((p) => p.mode === "live_cloud").length;
 
@@ -28,20 +32,30 @@ export function HeaderBar({
     <header className="sticky top-0 z-30 border-b border-rule bg-sheet/95 backdrop-blur">
       <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
-          <a href="#overview" className="text-[17px] font-bold tracking-[-0.02em]">
+          <Link href="/" className="text-[17px] font-bold tracking-[-0.02em]">
             Rule
             <span aria-hidden className="mx-px font-medium text-loss">
               /
             </span>
             Break
-          </a>
-          <nav aria-label="Sections" className="hidden items-center gap-4 text-xs font-medium text-ink-2 sm:flex">
-            <a href="#overview" className="hover:text-ink">
+          </Link>
+          <nav aria-label="Primary" className="flex items-center gap-1 text-xs">
+            <Link
+              href="/"
+              className={`rounded-control px-2.5 py-1.5 font-medium transition-colors ${
+                !onDemo ? "bg-inset font-semibold text-ink" : "text-ink-2 hover:text-ink"
+              }`}
+            >
               Overview
-            </a>
-            <a href="#demo" className="hover:text-ink">
+            </Link>
+            <Link
+              href="/demo"
+              className={`rounded-control px-2.5 py-1.5 font-medium transition-colors ${
+                onDemo ? "bg-ink font-semibold text-white" : "text-ink-2 hover:bg-inset hover:text-ink"
+              }`}
+            >
               Live Demo
-            </a>
+            </Link>
           </nav>
         </div>
 
