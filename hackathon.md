@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-25T10:48:36Z
-- **Last updated:** 2026-12-27T23:16:06Z
+- **Last updated:** 2026-12-28T11:17:41Z
 
 ## Partner evidence
 
@@ -52,3 +52,6 @@ Hardened live URL auditing, removed local path/stub issues, and made Convex load
 
 ### 2026-12-27 - 582dadd
 Separated the app into a standalone **Landing Page** at `/` (`6.72 kB`, zero auto-run calls) and a dedicated 4-tab **Mission-Control Live Workbench** at `/demo` (supporting `?preset=...`, `?url=...`, and `?autorun=1` deep links). Added `InteractiveCartPreview` on `/` so visitors can toggle stacked promo codes and flip between Old Policy (`v1`, `-$125`) and Z3 Patched (`v2`, `4/4 UNSAT`) live at 60fps alongside a 3-card visual bento grid and 4 clickable domain scenario cards. Rebuilt `/demo` into 4 focused tabs (`1 · Loophole & Policy`, `2 · Auto-Patch & 10k`, `3 · Drift & Watches`, `4 · Convex Ledger`) with a visual Mission Launchpad before the first run, guided Next-Step transitions between tabs, and an upgraded `SandboxTheater` featuring a 5-node animated stepper, pulsing symbolic constraint grid, and live dual-bar 10,000-order replay visualizer during Daytona Cloud + Z3 execution. Verified 26/26 pytest, 8/8 Vitest, clean `tsc --noEmit` and `next build` (10/10 routes), and live production smoke checks on `https://rulebreak-sooty.vercel.app/` and `/demo` (`src/app/page.tsx`, `src/app/demo/page.tsx`, `src/components/LandingHero.tsx`, `src/components/InteractiveCartPreview.tsx`, `src/components/DemoWorkbench.tsx`, `src/components/SandboxTheater.tsx`, `src/components/ExploitReceiptCard.tsx`, `src/components/PatchProofCard.tsx`, `src/components/DriftWatchPanel.tsx`, `src/components/HeaderBar.tsx`, `src/app/globals.css`).
+
+### 2026-12-28 - 1dd3662
+Upgraded the landing page hero simulator to auto-cycle through all four real-world domain examples (Store Promos, UPS Surcharges, SaaS SLA, Card Fee Caps) on a 5.5s timer with a progress bar, hover/interaction auto-pause, and live `v1` vs `v2` Z3-patched math for every domain. Replaced the confusing 4-tab bar on `/demo` with a clean top workspace switcher (`Audit Policy`, `URL Monitor`, `Saved Audits`) separate from the plain-English 3-step audit progression (`Step 1 · The Problem` -> `Step 2 · The Fix` -> `Step 3 · Edit Check`), splitting `DriftWatchPanel` into dedicated `DriftSimulatorView` and `LiveUrlMonitorView` panels. Verified 26/26 pytest, 8/8 Vitest, clean `tsc --noEmit` and `next build`, and live production smoke tests on `https://rulebreak-sooty.vercel.app/` and `/demo` (`src/components/InteractiveCartPreview.tsx`, `src/components/DemoWorkbench.tsx`, `src/components/DriftWatchPanel.tsx`, `src/app/globals.css`).
