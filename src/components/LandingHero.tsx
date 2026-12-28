@@ -148,9 +148,9 @@ export function LandingHero() {
             </h1>
 
             <p className="mt-4 max-w-[46ch] text-[15px] leading-relaxed text-ink-2">
-              Paste any promo policy, carrier surcharge rate card, or SaaS pricing URL. RuleBreak
-              cites every clause character-for-character, proves the exact money-losing order with
-              Z3 math, and proves a 1-click fix across infinite inputs.
+              Paste any promo policy, carrier rate card, or SaaS pricing URL. Unlike generic AI
+              reviews, RuleBreak locks verbatim quotes, proves the exact money-losing order with Z3
+              math, and verifies a 1-click fix across ∞ inputs.
             </p>
 
             {/* Above-the-Fold Quick Live URL Audit Input */}
@@ -214,7 +214,7 @@ export function LandingHero() {
         </section>
 
         {/* VISUAL BENTO: HOW IT WORKS */}
-        <section aria-label="How RuleBreak works" className="space-y-5">
+        <section id="how-it-works" aria-label="How RuleBreak works" className="scroll-mt-16 space-y-5">
           <div>
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               How it works
@@ -378,7 +378,7 @@ export function LandingHero() {
         </section>
 
         {/* INTERACTIVE CALCULATOR + HONEST ACCESS & PACKAGING */}
-        <section id="pricing" aria-label="Exposure calculator and access options" className="space-y-6">
+        <section id="calculator" aria-label="Exposure calculator and access options" className="scroll-mt-16 space-y-6">
           <div>
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               ROI &amp; Access
@@ -391,10 +391,15 @@ export function LandingHero() {
           <MarginCalculator />
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="sheet flex flex-col justify-between border-t-[3px] border-t-safe p-5">
+            <div className="sheet flex flex-col justify-between border-t-[3px] border-t-safe p-5 shadow-sm">
               <div>
-                <div className="flex items-baseline justify-between">
-                  <h3 className="text-base font-bold text-ink">Free Live Workbench</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-ink">Free Live Workbench</h3>
+                    <span className="rounded-full bg-safe-wash px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-safe">
+                      Recommended
+                    </span>
+                  </div>
                   <span className="font-mono text-lg font-bold text-safe">$0</span>
                 </div>
                 <p className="mt-1 text-xs text-ink-2">
@@ -493,7 +498,7 @@ export function LandingHero() {
         </section>
 
         {/* COMPARISON TABLE: RULEBREAK VS ALTERNATIVES */}
-        <section id="compare" aria-label="RuleBreak vs alternatives comparison" className="space-y-5">
+        <section id="compare" aria-label="RuleBreak vs alternatives comparison" className="scroll-mt-16 space-y-5">
           <div>
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               RuleBreak vs. Alternatives
@@ -501,10 +506,11 @@ export function LandingHero() {
             <h2 className="mt-1 text-2xl font-bold tracking-[-0.025em] text-ink">
               RuleBreak vs. Manual QA, Generic LLMs, Talon.One, Voucherify &amp; Paddle.
             </h2>
-            <p className="mt-1 max-w-[78ch] text-xs text-ink-2">
-              Unlike manual spreadsheets, LLM prompts, or billing platforms such as Talon.One,
-              Voucherify, and Paddle, RuleBreak mathematically proves whether stacked discounts,
-              carrier waivers, or SLA credits can ever lose money before policies ship.
+            <p className="mt-1.5 max-w-[76ch] text-xs leading-relaxed text-ink-2">
+              Unlike manual QA, generic LLM prompts, or pricing plans like Talon.One, Voucherify,
+              and Paddle, RuleBreak proves loopholes mathematically for $0. Start free with zero
+              checkout migration — guarantee exact quotes, prove 4/4 UNSAT fixes, and verify
+              10,000-order savings.
             </p>
           </div>
 
@@ -599,7 +605,7 @@ export function LandingHero() {
         </section>
 
         {/* TECHNICAL FAQ */}
-        <section id="faq" aria-label="Frequently asked questions" className="space-y-4">
+        <section id="faq" aria-label="Frequently asked questions" className="scroll-mt-16 space-y-4">
           <div>
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               FAQ

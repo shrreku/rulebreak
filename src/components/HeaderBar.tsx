@@ -48,6 +48,34 @@ export function HeaderBar({
             >
               Overview
             </Link>
+            {!onDemo && (
+              <span className="hidden items-center gap-0.5 lg:flex">
+                <a
+                  href="#how-it-works"
+                  className="rounded-control px-2 py-1.5 font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink"
+                >
+                  How it works
+                </a>
+                <a
+                  href="#calculator"
+                  className="rounded-control px-2 py-1.5 font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink"
+                >
+                  Calculator
+                </a>
+                <a
+                  href="#compare"
+                  className="rounded-control px-2 py-1.5 font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink"
+                >
+                  Compare
+                </a>
+                <a
+                  href="#faq"
+                  className="rounded-control px-2 py-1.5 font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink"
+                >
+                  FAQ
+                </a>
+              </span>
+            )}
             <Link
               href="/demo"
               className={`rounded-control px-2.5 py-1.5 font-medium transition-colors ${

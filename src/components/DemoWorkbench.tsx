@@ -521,42 +521,48 @@ export function DemoWorkbench() {
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
         {/* TOP WORKSPACE HEADER + MODE SWITCHER */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-lg font-bold tracking-[-0.02em] text-ink sm:text-xl">
-              Live Pricing Policy &amp; Loophole Workbench
-            </h1>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-lg font-bold tracking-[-0.02em] text-ink sm:text-xl">
+                Live Pricing Policy &amp; Loophole Workbench
+              </h1>
 
-            <div
-              role="tablist"
-              aria-label="Workbench section"
-              className="inline-flex rounded-lg border border-rule bg-sheet p-1 shadow-2xs"
-            >
-            {(
-              [
-                { id: "audit" as const, label: "Audit Policy", icon: SlidersHorizontal },
-                { id: "monitors" as const, label: "URL Monitor", icon: Radar },
-                { id: "history" as const, label: "Saved Audits", icon: History },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const on = mode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => setMode(item.id)}
-                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    on ? "bg-ink text-white" : "text-ink-2 hover:bg-inset hover:text-ink"
-                  }`}
-                >
-                  <Icon className="size-3.5" />
-                  {item.label}
-                </button>
-              );
-            })}
+              <div
+                role="tablist"
+                aria-label="Workbench section"
+                className="inline-flex rounded-lg border border-rule bg-sheet p-1 shadow-2xs"
+              >
+                {(
+                  [
+                    { id: "audit" as const, label: "Audit Policy", icon: SlidersHorizontal },
+                    { id: "monitors" as const, label: "URL Monitor", icon: Radar },
+                    { id: "history" as const, label: "Saved Audits", icon: History },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const on = mode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setMode(item.id)}
+                      className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        on ? "bg-ink text-white" : "text-ink-2 hover:bg-inset hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="size-3.5" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            <p className="font-mono text-[11px] text-ink-3">
+              Read-only URL inspection · Isolated Daytona + Z3 sandbox · Zero signup required · Reproducible Convex proof bundles
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -686,6 +692,48 @@ export function DemoWorkbench() {
             {/* LAUNCHPAD WHEN NO AUDIT HAS RUN YET */}
             {!hasSession && !error && (
               <section aria-label="Choose a scenario to run" className="space-y-4 pt-1">
+                {/* 3-Step Visual Preview Strip so cold visitors know the 15s flow at a glance */}
+                <ol
+                  aria-label="What happens in 15 seconds"
+                  className="grid gap-2.5 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center"
+                >
+                  <li className="sheet flex items-center gap-3 px-4 py-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-loss-wash font-mono text-xs font-bold text-loss">
+                      1
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ink">Find the Loophole</p>
+                      <p className="text-[11px] text-ink-3">
+                        Verbatim quote lock + Z3 losing order
+                      </p>
+                    </div>
+                  </li>
+                  <ArrowRight aria-hidden className="hidden size-4 text-ink-3 sm:block" />
+                  <li className="sheet flex items-center gap-3 px-4 py-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-safe-wash font-mono text-xs font-bold text-safe">
+                      2
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ink">Prove the Fix</p>
+                      <p className="text-[11px] text-ink-3">
+                        1-click Z3 UNSAT patch + 10,000-order savings
+                      </p>
+                    </div>
+                  </li>
+                  <ArrowRight aria-hidden className="hidden size-4 text-ink-3 sm:block" />
+                  <li className="sheet flex items-center gap-3 px-4 py-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-inset font-mono text-xs font-bold text-ink">
+                      3
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ink">Catch Silent Edits</p>
+                      <p className="text-[11px] text-ink-3">
+                        Simulate an edit + 6h Firecrawl URL watch
+                      </p>
+                    </div>
+                  </li>
+                </ol>
+
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {LAUNCH_SCENARIOS.map((s) => {
                     const Icon = s.icon;

@@ -326,6 +326,12 @@ export function DriftSimulatorView({
   );
 }
 
+const WATCH_STARTER_PRESETS = [
+  { label: "convex.dev/pricing", title: "Convex Pricing", url: "https://www.convex.dev/pricing" },
+  { label: "stripe.com/pricing", title: "Stripe Pricing", url: "https://stripe.com/pricing" },
+  { label: "vercel.com/pricing", title: "Vercel Pricing", url: "https://vercel.com/pricing" },
+] as const;
+
 function LiveUrlMonitorInner({
   defaultUrl,
   defaultTitle,
@@ -391,13 +397,35 @@ function LiveUrlMonitorInner({
               URL Monitor ({watches.length} watched)
             </h2>
             <p className="text-xs text-ink-3">
-              Checks public pricing pages every 6 hours via Convex crons + Firecrawl v2 and stores SHA-256 Markdown snapshots.
+              Convex runs Firecrawl v2 every 6 hours, hashes normalized policy clauses with SHA-256,
+              stores Markdown snapshots, and catches wording drift — or click Check now anytime.
             </p>
           </div>
         </div>
       </div>
 
       <div className="space-y-4 p-5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-ink-3">1-click starters:</span>
+          {WATCH_STARTER_PRESETS.map((preset) => (
+            <button
+              key={preset.url}
+              type="button"
+              onClick={() => {
+                setWatchUrl(preset.url);
+                setWatchTitle(preset.title);
+              }}
+              className={`rounded-control border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                watchUrl === preset.url
+                  ? "border-ink bg-ink text-white"
+                  : "border-rule bg-inset text-ink-2 hover:border-ink hover:bg-sheet hover:text-ink"
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
         <form onSubmit={(e) => void handleSaveWatch(e)} className="flex flex-wrap gap-2">
           <input
             aria-label="URL to watch"

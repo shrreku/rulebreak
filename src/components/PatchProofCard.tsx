@@ -137,6 +137,22 @@ export function PatchProofCard({
           </div>
         </div>
 
+        {/* Unmistakable Step 3 Handoff right beneath the savings card */}
+        {onGoToDrift && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rule-strong bg-sheet px-4 py-2.5">
+            <span className="text-xs font-medium text-ink-2">
+              Fixed &amp; proven safe. See what happens if someone edits one clause next month:
+            </span>
+            <button
+              type="button"
+              onClick={onGoToDrift}
+              className="btn min-h-8 shrink-0 border-ink bg-ink px-3.5 text-xs text-white hover:bg-ink-2"
+            >
+              Next: Simulate a Silent Edit (Step 3) →
+            </button>
+          </div>
+        )}
+
         {/* Compact 2x2 Safety Check Grid */}
         <ul className="mt-3 grid gap-2 sm:grid-cols-2">
           {verification.proofs.map((proof, idx) => {

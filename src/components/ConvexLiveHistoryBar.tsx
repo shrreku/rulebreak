@@ -318,7 +318,7 @@ function LiveConvexAuditLedger({
   onLoadPreset?: (presetId: string) => void;
   onLoadUrl?: (url: string) => void;
 }) {
-  const result = useQuery({ query: listAuditsRef, args: { limit: 8 } });
+  const result = useQuery({ query: listAuditsRef, args: { limit: 12 } });
   const [selectedAuditId, setSelectedAuditId] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const trimmedSearch = searchInput.trim();
@@ -336,11 +336,46 @@ function LiveConvexAuditLedger({
     return () => clearTimeout(timer);
   }, [pending]);
 
+  const audits = result.status === "success" ? result.data : [];
+  const totalFlaggedExposure = audits.reduce((acc, row) => acc + (row.totalExposurePer10kUsd || 0), 0);
+  const verifiedCount = audits.filter((row) => row.status === "verified_safe").length;
+
   return (
     <section
       aria-label="Convex audit ledger and clause search"
-      className={embedded ? "" : "sheet"}
+      className={embedded ? "" : "sheet overflow-hidden"}
     >
+      {/* Aggregate Convex KPI Header */}
+      <div className="grid grid-cols-1 gap-3 border-b border-rule bg-inset px-5 py-3.5 sm:grid-cols-3">
+        <div>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+            Live Audits in Convex
+          </p>
+          <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-ink">
+            {result.status === "success" ? audits.length : "—"}
+            <span className="ml-1.5 font-sans text-xs font-normal text-ink-3">
+              recent runs ({verifiedCount} verified safe)
+            </span>
+          </p>
+        </div>
+        <div className="sm:border-l sm:border-rule sm:pl-4">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+            Simulated Exposure Flagged (/10k)
+          </p>
+          <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-safe">
+            {result.status === "success" ? money(totalFlaggedExposure, 0) : "—"}
+          </p>
+        </div>
+        <div className="sm:border-l sm:border-rule sm:pl-4">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+            Proof Storage &amp; Search
+          </p>
+          <p className="mt-0.5 text-xs text-ink-2">
+            Click any audit below to inspect its clauses &amp; JSON proof bundle.
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-ink">
           <ModeDot mode={local ? "local_verified" : "live_cloud"} />
