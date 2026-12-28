@@ -56,6 +56,14 @@ export function HeaderBar({
             >
               Live Demo
             </Link>
+            {!onDemo && (
+              <Link
+                href="/demo"
+                className="ml-1 hidden rounded-control bg-safe px-2.5 py-1.5 font-semibold text-white transition-colors hover:bg-safe-deep sm:inline-block"
+              >
+                Start Free
+              </Link>
+            )}
           </nav>
         </div>
 

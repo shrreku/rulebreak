@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -156,9 +156,41 @@ function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function DemoWorkbench() {
+/** Isolated search-params reader so the full DemoWorkbench + its H1 SSR-render cleanly. */
+function DemoQueryBootstrap({
+  onBoot,
+}: {
+  onBoot: (params: {
+    autorun: boolean;
+    preset: string | null;
+    url: string | null;
+    mode: WorkspaceMode | null;
+  }) => void;
+}) {
   const searchParams = useSearchParams();
+  const firedRef = useRef(false);
 
+  useEffect(() => {
+    if (firedRef.current) return;
+    const autorun = searchParams.get("autorun") === "1";
+    const preset = searchParams.get("preset");
+    const url = searchParams.get("url");
+    const rawMode = searchParams.get("mode");
+    const mode: WorkspaceMode | null =
+      rawMode === "monitors" || rawMode === "history" || rawMode === "audit"
+        ? rawMode
+        : null;
+
+    if (autorun || preset || url || mode) {
+      firedRef.current = true;
+      onBoot({ autorun, preset, url, mode });
+    }
+  }, [searchParams, onBoot]);
+
+  return null;
+}
+
+export function DemoWorkbench() {
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatusResponse | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [authUser, setAuthUser] = useState<{ email: string; firstName: string | null } | null>(
@@ -186,7 +218,6 @@ export function DemoWorkbench() {
 
   const runRef = useRef(0);
   const tourRef = useRef(0);
-  const initHandledRef = useRef(false);
   const [runId, setRunId] = useState(0);
 
   const activePresetId = request && "presetId" in request ? request.presetId : null;
@@ -403,23 +434,32 @@ export function DemoWorkbench() {
     })();
   }, []);
 
-  useEffect(() => {
-    if (initHandledRef.current) return;
-    const autorun = searchParams.get("autorun");
-    const presetParam = searchParams.get("preset");
-    const urlParam = searchParams.get("url");
-
-    if (autorun === "1") {
-      initHandledRef.current = true;
-      void startGuidedTour();
-    } else if (urlParam) {
-      initHandledRef.current = true;
-      void runAudit({ url: urlParam, useAnchorBrowser: false });
-    } else if (presetParam && DOMAIN_PRESETS.some((p) => p.id === presetParam)) {
-      initHandledRef.current = true;
-      void runAudit({ presetId: presetParam });
-    }
-  }, [searchParams, startGuidedTour, runAudit]);
+  const handleQueryBoot = useCallback(
+    ({
+      autorun,
+      preset,
+      url,
+      mode: nextMode,
+    }: {
+      autorun: boolean;
+      preset: string | null;
+      url: string | null;
+      mode: WorkspaceMode | null;
+    }) => {
+      if (nextMode) {
+        setMode(nextMode);
+        return;
+      }
+      if (autorun) {
+        void startGuidedTour();
+      } else if (url) {
+        void runAudit({ url, useAnchorBrowser: false });
+      } else if (preset && DOMAIN_PRESETS.some((p) => p.id === preset)) {
+        void runAudit({ presetId: preset });
+      }
+    },
+    [startGuidedTour, runAudit],
+  );
 
   const liveUrlPatch = useMemo(
     () =>
@@ -466,6 +506,10 @@ export function DemoWorkbench() {
 
   return (
     <div className="min-h-screen bg-paper">
+      <Suspense fallback={null}>
+        <DemoQueryBootstrap onBoot={handleQueryBoot} />
+      </Suspense>
+
       <HeaderBar
         runtimeStatus={runtimeStatus}
         statusFailed={statusFailed}
@@ -475,13 +519,18 @@ export function DemoWorkbench() {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
-        {/* TOP WORKSPACE MODE BAR: Clean separation between Audit Flow and Global Tools */}
+        {/* TOP WORKSPACE HEADER + MODE SWITCHER */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="tablist"
-            aria-label="Workbench section"
-            className="inline-flex rounded-lg border border-rule bg-sheet p-1 shadow-2xs"
-          >
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-lg font-bold tracking-[-0.02em] text-ink sm:text-xl">
+              Live Pricing Policy &amp; Loophole Workbench
+            </h1>
+
+            <div
+              role="tablist"
+              aria-label="Workbench section"
+              className="inline-flex rounded-lg border border-rule bg-sheet p-1 shadow-2xs"
+            >
             {(
               [
                 { id: "audit" as const, label: "Audit Policy", icon: SlidersHorizontal },
@@ -507,6 +556,7 @@ export function DemoWorkbench() {
                 </button>
               );
             })}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
