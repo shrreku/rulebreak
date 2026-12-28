@@ -3,17 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  ArrowRight,
   ArrowUpRight,
+  Check,
   Cloud,
   CreditCard,
-  Database,
   Globe,
+  History,
   Package,
   Play,
   Radar,
-  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Square,
 } from "lucide-react";
@@ -24,7 +26,11 @@ import { SandboxTheater, type SandboxActivity } from "@/components/SandboxTheate
 import { VerbatimPolicyViewer, type RuleFocus } from "@/components/VerbatimPolicyViewer";
 import { ExploitReceiptCard } from "@/components/ExploitReceiptCard";
 import { PatchProofCard } from "@/components/PatchProofCard";
-import { DriftWatchPanel, type DriftDirection } from "@/components/DriftWatchPanel";
+import {
+  DriftSimulatorView,
+  LiveUrlMonitorView,
+  type DriftDirection,
+} from "@/components/DriftWatchPanel";
 import { ConvexLiveHistoryBar } from "@/components/ConvexLiveHistoryBar";
 import { money } from "@/components/format";
 import type {
@@ -39,7 +45,11 @@ type AuditRequest =
   | { presetId: string }
   | { url: string; useAnchorBrowser: boolean };
 
-type WorkspaceTab = "audit" | "patch" | "drift" | "ledger";
+/** Top-level workspace sections: completely separates current audit flow from global tools. */
+type WorkspaceMode = "audit" | "monitors" | "history";
+
+/** Clear, plain-English 3-step progression for the active policy audit. */
+type AuditStep = "problem" | "fix" | "edit";
 
 const LAUNCH_SCENARIOS = [
   {
@@ -157,7 +167,8 @@ export function DemoWorkbench() {
   const [workosConfigured, setWorkosConfigured] = useState(false);
   const [partnerDrawerOpen, setPartnerDrawerOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("audit");
+  const [mode, setMode] = useState<WorkspaceMode>("audit");
+  const [auditStep, setAuditStep] = useState<AuditStep>("problem");
   const [urlInput, setUrlInput] = useState("");
   const [request, setRequest] = useState<AuditRequest | null>(null);
   const [audit, setAudit] = useState<AuditResponseData | null>(null);
@@ -194,7 +205,8 @@ export function DemoWorkbench() {
   const runAudit = useCallback(async (next: AuditRequest): Promise<AuditResponseData | null> => {
     const run = ++runRef.current;
     setRunId(run);
-    setActiveTab("audit");
+    setMode("audit");
+    setAuditStep("problem");
     setRequest(next);
     if ("url" in next) setUrlInput(next.url);
     setIsAuditing(true);
@@ -244,7 +256,8 @@ export function DemoWorkbench() {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
-      setActiveTab("patch");
+      setMode("audit");
+      setAuditStep("fix");
       setIsPatching(true);
       setError(null);
       patchStage("patch_unsat", { status: "running" });
@@ -286,7 +299,8 @@ export function DemoWorkbench() {
       const presetTarget = overridePresetId ?? activePresetId;
       if (!presetTarget) return null;
       const run = runRef.current;
-      setActiveTab("drift");
+      setMode("audit");
+      setAuditStep("edit");
       setDriftPending(direction);
       setError(null);
       patchStage("drift_watch", { status: "running" });
@@ -461,224 +475,167 @@ export function DemoWorkbench() {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
-        {/* TOP WORKSPACE COMMAND BAR */}
-        <section aria-label="Workbench controls" className="sheet overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            {/* Scenario Pills */}
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sample scenarios">
-              {LAUNCH_SCENARIOS.map((s) => {
-                const Icon = s.icon;
-                const active = activePresetId === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    disabled={isBusy}
-                    aria-pressed={active}
-                    onClick={() => {
-                      stopTour();
-                      void runAudit({ presetId: s.id });
-                    }}
-                    className={`flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-ink bg-ink text-white"
-                        : "border-rule bg-inset text-ink-2 hover:border-ink hover:bg-sheet hover:text-ink"
-                    }`}
-                  >
-                    <Icon className="size-3.5" />
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Guided 3-Step Run Button */}
-            <div className="flex items-center gap-2">
-              {isTourRunning ? (
-                <button
-                  type="button"
-                  onClick={stopTour}
-                  className="btn min-h-8 border-loss bg-loss px-3 text-xs text-white hover:not-disabled:opacity-90"
-                >
-                  <Square className="size-3 fill-current" />
-                  Stop demo
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void startGuidedTour()}
-                  className="btn min-h-8 border-safe bg-safe px-3.5 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
-                >
-                  <Play className="size-3 fill-current" />
-                  Run 3-step demo
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Live URL Bar */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitUrl(urlInput);
-            }}
-            className="flex flex-wrap items-center gap-2 border-t border-rule bg-inset/60 px-4 py-2"
-          >
-            <Globe aria-hidden className="size-3.5 shrink-0 text-ink-3" />
-            <input
-              aria-label="Paste any public pricing URL"
-              type="text"
-              inputMode="url"
-              spellCheck={false}
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="Paste any live pricing URL (Firecrawl v2 + Daytona Z3)..."
-              className="h-8 min-w-52 flex-1 rounded-control border border-rule-strong bg-sheet px-2.5 font-mono text-xs placeholder:text-ink-3"
-            />
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => submitUrl("https://www.convex.dev/pricing")}
-              className="btn min-h-8 border-rule bg-sheet px-2.5 text-xs font-medium text-ink-2 hover:text-ink"
-            >
-              Try convex.dev/pricing
-            </button>
-            <button
-              type="submit"
-              disabled={isBusy || !urlInput.trim()}
-              className="btn min-h-8 border-ink bg-ink px-3.5 text-xs text-white hover:not-disabled:bg-ink-2"
-            >
-              Audit URL
-            </button>
-          </form>
-
-          {/* 4-TAB WORKSPACE SWITCHER */}
+        {/* TOP WORKSPACE MODE BAR: Clean separation between Audit Flow and Global Tools */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
-            aria-label="Workbench stages"
-            className="grid grid-cols-2 border-t border-rule bg-sheet sm:grid-cols-4"
+            aria-label="Workbench section"
+            className="inline-flex rounded-lg border border-rule bg-sheet p-1 shadow-2xs"
           >
             {(
               [
-                {
-                  id: "audit" as const,
-                  label: "1 · Loophole & Policy",
-                  icon: ShieldAlert,
-                  badge: audit
-                    ? audit.exploits.length > 0
-                      ? money(-audit.exploits[0].exposure_per_order_usd)
-                      : "CLEAN"
-                    : null,
-                  tone: audit && audit.exploits.length > 0 ? "loss" : "safe",
-                },
-                {
-                  id: "patch" as const,
-                  label: "2 · Auto-Patch & 10k",
-                  icon: ShieldCheck,
-                  badge: patch
-                    ? `${patch.patch_verification.invariants_passed}/4 UNSAT`
-                    : liveUrlPatch
-                      ? "UNSAT"
-                      : null,
-                  tone: "safe",
-                },
-                {
-                  id: "drift" as const,
-                  label: "3 · Drift & Watches",
-                  icon: Radar,
-                  badge: drift
-                    ? drift.drift_proof.safe_to_exploitable_regression
-                      ? "DRIFT"
-                      : "PROVEN"
-                    : "6h cron",
-                  tone: drift?.drift_proof.safe_to_exploitable_regression ? "loss" : "neutral",
-                },
-                {
-                  id: "ledger" as const,
-                  label: "4 · Convex Ledger",
-                  icon: Database,
-                  badge: "Live DB",
-                  tone: "neutral",
-                },
+                { id: "audit" as const, label: "Audit Policy", icon: SlidersHorizontal },
+                { id: "monitors" as const, label: "URL Monitor", icon: Radar },
+                { id: "history" as const, label: "Saved Audits", icon: History },
               ] as const
-            ).map((t, idx) => {
-              const Icon = t.icon;
-              const on = activeTab === t.id;
+            ).map((item) => {
+              const Icon = item.icon;
+              const on = mode === item.id;
               return (
                 <button
-                  key={t.id}
+                  key={item.id}
                   type="button"
                   role="tab"
                   aria-selected={on}
-                  onClick={() => setActiveTab(t.id)}
-                  className={`relative flex items-center justify-between gap-2 border-rule px-4 py-2.5 text-left text-xs transition-colors ${
-                    idx > 0 ? "border-l" : ""
-                  } ${idx > 1 ? "border-t sm:border-t-0" : ""} ${
-                    on ? "bg-sheet font-bold text-ink" : "bg-inset/40 font-medium text-ink-2 hover:bg-sheet hover:text-ink"
+                  onClick={() => setMode(item.id)}
+                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    on ? "bg-ink text-white" : "text-ink-2 hover:bg-inset hover:text-ink"
                   }`}
                 >
-                  {on && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-ink" />}
-                  <span className="flex min-w-0 items-center gap-1.5 truncate">
-                    <Icon className="size-3.5 shrink-0" />
-                    <span className="truncate">{t.label}</span>
-                  </span>
-                  {t.badge && (
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                        t.tone === "loss"
-                          ? "bg-loss-wash text-loss"
-                          : t.tone === "safe"
-                            ? "bg-safe-wash text-safe"
-                            : "bg-inset text-ink-3"
-                      }`}
-                    >
-                      {t.badge}
-                    </span>
-                  )}
+                  <Icon className="size-3.5" />
+                  {item.label}
                 </button>
               );
             })}
           </div>
-        </section>
 
-        {/* LIVE SANDBOX THEATER (Dramatic when solving, 1-line ribbon when idle) */}
-        {(hasSession || isPatching || driftPending !== null) && (
-          <SandboxTheater
-            activity={sandboxActivity}
-            activePresetId={activePresetId}
-            stages={stages}
-            fallbackNotes={audit?.fallback_notes ?? []}
-            targetLabel={currentTargetLabel}
-            targetUrl={request && "url" in request ? request.url : audit?.source_url}
-            executionBadge={audit?.execution_badge}
-            engineVersion={audit?.engine_version}
-            audit={audit}
-            patch={patch}
-          />
-        )}
-
-        {error && (
-          <div role="alert" className="sheet border-l-[3px] border-l-loss px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-semibold text-ink">{error.title}</p>
-                <p className="mt-0.5 text-xs text-ink-2">{error.message}</p>
-              </div>
-              {request && (
-                <button type="button" onClick={() => void runAudit(request)} className="btn">
-                  Try again
-                </button>
-              )}
-            </div>
+          <div className="flex items-center gap-2">
+            {isTourRunning ? (
+              <button
+                type="button"
+                onClick={stopTour}
+                className="btn min-h-9 border-loss bg-loss px-3.5 text-xs text-white hover:not-disabled:opacity-90"
+              >
+                <Square className="size-3 fill-current" />
+                Stop demo
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void startGuidedTour()}
+                className="btn min-h-9 border-safe bg-safe px-3.5 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
+              >
+                <Play className="size-3 fill-current" />
+                Run 3-step demo
+              </button>
+            )}
           </div>
-        )}
+        </div>
 
-        {/* TAB 1: LOOPHOLE & SOURCE POLICY (or Visual Mission Launchpad before first run) */}
-        {activeTab === "audit" && (
-          <>
+        {/* MODE 1: AUDIT POLICY WORKBENCH */}
+        {mode === "audit" && (
+          <div className="space-y-4">
+            {/* Compact Policy & URL Selector */}
+            <section aria-label="Select a policy or URL" className="sheet overflow-hidden">
+              <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5">
+                {LAUNCH_SCENARIOS.map((s) => {
+                  const Icon = s.icon;
+                  const active = activePresetId === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      disabled={isBusy}
+                      aria-pressed={active}
+                      onClick={() => {
+                        stopTour();
+                        void runAudit({ presetId: s.id });
+                      }}
+                      className={`flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-ink bg-ink text-white"
+                          : "border-rule bg-inset text-ink-2 hover:border-ink hover:bg-sheet hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="size-3.5" />
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitUrl(urlInput);
+                }}
+                className="flex flex-wrap items-center gap-2 border-t border-rule bg-inset/60 px-4 py-2"
+              >
+                <Globe aria-hidden className="size-3.5 shrink-0 text-ink-3" />
+                <input
+                  aria-label="Paste any public pricing URL"
+                  type="text"
+                  inputMode="url"
+                  spellCheck={false}
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="Or paste any public pricing URL..."
+                  className="h-8 min-w-52 flex-1 rounded-control border border-rule-strong bg-sheet px-2.5 font-mono text-xs placeholder:text-ink-3"
+                />
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => submitUrl("https://www.convex.dev/pricing")}
+                  className="btn min-h-8 border-rule bg-sheet px-2.5 text-xs font-medium text-ink-2 hover:text-ink"
+                >
+                  Try convex.dev/pricing
+                </button>
+                <button
+                  type="submit"
+                  disabled={isBusy || !urlInput.trim()}
+                  className="btn min-h-8 border-ink bg-ink px-3.5 text-xs text-white hover:not-disabled:bg-ink-2"
+                >
+                  Audit URL
+                </button>
+              </form>
+            </section>
+
+            {/* LIVE SANDBOX THEATER (Dramatic while running, 1-line ribbon when idle) */}
+            {(hasSession || isPatching || driftPending !== null) && (
+              <SandboxTheater
+                activity={sandboxActivity}
+                activePresetId={activePresetId}
+                stages={stages}
+                fallbackNotes={audit?.fallback_notes ?? []}
+                targetLabel={currentTargetLabel}
+                targetUrl={request && "url" in request ? request.url : audit?.source_url}
+                executionBadge={audit?.execution_badge}
+                engineVersion={audit?.engine_version}
+                audit={audit}
+                patch={patch}
+              />
+            )}
+
+            {error && (
+              <div role="alert" className="sheet border-l-[3px] border-l-loss px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-ink">{error.title}</p>
+                    <p className="mt-0.5 text-xs text-ink-2">{error.message}</p>
+                  </div>
+                  {request && (
+                    <button type="button" onClick={() => void runAudit(request)} className="btn">
+                      Try again
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* LAUNCHPAD WHEN NO AUDIT HAS RUN YET */}
             {!hasSession && !error && (
-              <section aria-label="Choose a live audit to run" className="space-y-4 py-2">
+              <section aria-label="Choose a scenario to run" className="space-y-4 pt-1">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {LAUNCH_SCENARIOS.map((s) => {
                     const Icon = s.icon;
@@ -720,7 +677,7 @@ export function DemoWorkbench() {
                       Or verify a real production pricing page live
                     </h2>
                     <p className="mt-0.5 text-xs text-console-muted">
-                      Scrapes live Markdown, locks verbatim clauses, and checks billing invariants in Z3.
+                      Scrapes live Markdown, locks verbatim clauses, and proves billing invariants in Z3.
                     </p>
                   </div>
                   <button
@@ -735,128 +692,280 @@ export function DemoWorkbench() {
               </section>
             )}
 
+            {/* PLAIN-ENGLISH 3-STEP AUDIT PROGRESSION (ONLY shown once an audit is loaded!) */}
             {audit && (
-              <div
-                key={runId}
-                className="settle grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
-              >
-                <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+14px)] lg:self-start">
-                  <VerbatimPolicyViewer
-                    sourceText={audit.source_text}
-                    sourceUrl={audit.source_url}
-                    provenance={audit.provenance}
-                    triggeredRules={triggeredRules}
-                    focus={focus}
-                    onSelectRule={showRule}
-                    presetId={audit.preset_id}
-                    patched={patchedPolicy}
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <ExploitReceiptCard
-                    exploits={audit.exploits}
-                    selectedIndex={exploitIndex}
-                    onSelectExploit={setExploitIndex}
-                    clauses={audit.provenance.clauses}
-                    v1Invariants={audit.v1_invariants}
-                    domainLabel={audit.domain_label}
-                    compilerBadge={audit.compiler_badge}
-                    cleanVerificationSummary={audit.clean_verification_summary}
-                    executionBadge={audit.execution_badge}
-                    engineVersion={audit.engine_version}
-                    presetId={audit.preset_id}
-                    isLivePage={audit.mode === "live_url"}
-                    activeRuleId={focus?.ruleId ?? null}
-                    onJumpToRule={showRule}
-                    hasPatch={Boolean(patch || liveUrlPatch)}
-                    isPatching={isPatching}
-                    onGoToPatch={
-                      !isCleanLivePage && (activePresetId || liveUrlPatch)
-                        ? () => {
-                            if (patch || liveUrlPatch) {
-                              setActiveTab("patch");
-                            } else {
-                              void runPatch();
-                            }
-                          }
-                        : undefined
-                    }
-                  />
-                </div>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* TAB 2: AUTO-PATCH & 10,000-ORDER REPLAY */}
-        {activeTab === "patch" && (
-          <div className="settle">
-            {!audit && !isPatching ? (
-              <div className="sheet flex flex-col items-center gap-3 px-6 py-12 text-center">
-                <Sparkles className="size-6 text-safe" />
-                <h2 className="text-base font-bold text-ink">
-                  Run any scenario first to auto-patch and prove it safe
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => void runAudit({ presetId: "ecommerce_promo" })}
-                  className="btn min-h-10 border-ink bg-ink px-4 text-xs text-white hover:bg-ink-2"
+              <>
+                <nav
+                  aria-label="Audit steps"
+                  className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center"
                 >
-                  Run Store Promos (−$125)
-                </button>
-              </div>
-            ) : isCleanLivePage ? (
-              <div className="sheet border-t-[3px] border-t-safe p-6 text-center">
-                <ShieldCheck className="mx-auto size-8 text-safe" />
-                <h2 className="mt-2 text-lg font-bold text-ink">
-                  Already verified clean — no patch required
-                </h2>
-                <p className="mt-1 text-xs text-ink-2">
-                  Z3 proved 4/4 billing integrity invariants UNSAT with 0 stacking loopholes.
-                </p>
-              </div>
-            ) : (
-              <PatchProofCard
-                patch={patch}
-                liveUrlPatch={liveUrlPatch}
-                beforeProofs={audit?.v1_invariants?.proofs ?? []}
-                executionBadge={audit?.execution_badge ?? "Daytona Cloud Sandbox"}
-                presetId={audit?.preset_id}
-                isPatching={isPatching}
-                canRunPatch={Boolean(activePresetId)}
-                onRunPatch={() => void runPatch()}
-                onGoToDrift={
-                  activePresetId
-                    ? () => {
-                        setActiveTab("drift");
-                        if (!drift) void runDrift("regression");
-                      }
-                    : undefined
-                }
-              />
+                  {/* Step 1: The Problem */}
+                  <button
+                    type="button"
+                    aria-current={auditStep === "problem" ? "step" : undefined}
+                    onClick={() => setAuditStep("problem")}
+                    className={`sheet flex items-center gap-3 px-4 py-3 text-left transition-all ${
+                      auditStep === "problem"
+                        ? "border-ink ring-1 ring-ink"
+                        : "opacity-80 hover:border-ink hover:opacity-100"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
+                        audit.exploits.length > 0
+                          ? "bg-loss text-white"
+                          : "bg-safe text-white"
+                      }`}
+                    >
+                      {audit.exploits.length > 0 ? "1" : <Check className="size-3.5" strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-ink">
+                        Step 1 · The Problem
+                      </span>
+                      <span
+                        className={`block truncate text-[11px] font-medium ${
+                          audit.exploits.length > 0 ? "text-loss" : "text-safe"
+                        }`}
+                      >
+                        {audit.exploits.length > 0
+                          ? `${money(-audit.exploits[0].exposure_per_order_usd)} loophole found`
+                          : "Verified clean (0 loopholes)"}
+                      </span>
+                    </span>
+                  </button>
+
+                  <ArrowRight aria-hidden className="hidden size-4 text-ink-3 sm:block" />
+
+                  {/* Step 2: The Fix */}
+                  <button
+                    type="button"
+                    aria-current={auditStep === "fix" ? "step" : undefined}
+                    onClick={() => setAuditStep("fix")}
+                    className={`sheet flex items-center gap-3 px-4 py-3 text-left transition-all ${
+                      auditStep === "fix"
+                        ? "border-ink ring-1 ring-ink"
+                        : "opacity-80 hover:border-ink hover:opacity-100"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
+                        patch || liveUrlPatch || isCleanLivePage
+                          ? "bg-safe text-white"
+                          : "bg-inset text-ink-2 border border-rule-strong"
+                      }`}
+                    >
+                      {patch || liveUrlPatch || isCleanLivePage ? (
+                        <Check className="size-3.5" strokeWidth={3} />
+                      ) : (
+                        "2"
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-ink">
+                        Step 2 · The Fix
+                      </span>
+                      <span
+                        className={`block truncate text-[11px] font-medium ${
+                          patch || liveUrlPatch || isCleanLivePage ? "text-safe" : "text-ink-3"
+                        }`}
+                      >
+                        {patch
+                          ? `${money(patch.replay_10k.net_savings_usd, 0)} saved · 4/4 safe`
+                          : isCleanLivePage
+                            ? "No patch needed"
+                            : "Auto-fix & test 10,000 orders"}
+                      </span>
+                    </span>
+                  </button>
+
+                  <ArrowRight aria-hidden className="hidden size-4 text-ink-3 sm:block" />
+
+                  {/* Step 3: Edit Check */}
+                  <button
+                    type="button"
+                    aria-current={auditStep === "edit" ? "step" : undefined}
+                    onClick={() => setAuditStep("edit")}
+                    className={`sheet flex items-center gap-3 px-4 py-3 text-left transition-all ${
+                      auditStep === "edit"
+                        ? "border-ink ring-1 ring-ink"
+                        : "opacity-80 hover:border-ink hover:opacity-100"
+                    }`}
+                  >
+                    <span
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
+                        drift
+                          ? drift.drift_proof.safe_to_exploitable_regression
+                            ? "bg-loss text-white"
+                            : "bg-safe text-white"
+                          : "bg-inset text-ink-2 border border-rule-strong"
+                      }`}
+                    >
+                      {drift ? <Check className="size-3.5" strokeWidth={3} /> : "3"}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-ink">
+                        Step 3 · Edit Check
+                      </span>
+                      <span
+                        className={`block truncate text-[11px] font-medium ${
+                          drift?.drift_proof.safe_to_exploitable_regression
+                            ? "text-loss"
+                            : drift
+                              ? "text-safe"
+                              : "text-ink-3"
+                        }`}
+                      >
+                        {drift
+                          ? drift.drift_proof.safe_to_exploitable_regression
+                            ? "Silent edit caught"
+                            : "Diff proven"
+                          : "Simulate an unreviewed edit"}
+                      </span>
+                    </span>
+                  </button>
+                </nav>
+
+                {/* STEP 1 VIEW: Source Policy + Exploit Receipt */}
+                {auditStep === "problem" && (
+                  <div
+                    key={`step1-${runId}`}
+                    className="settle grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+                  >
+                    <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+14px)] lg:self-start">
+                      <VerbatimPolicyViewer
+                        sourceText={audit.source_text}
+                        sourceUrl={audit.source_url}
+                        provenance={audit.provenance}
+                        triggeredRules={triggeredRules}
+                        focus={focus}
+                        onSelectRule={showRule}
+                        presetId={audit.preset_id}
+                        patched={patchedPolicy}
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <ExploitReceiptCard
+                        exploits={audit.exploits}
+                        selectedIndex={exploitIndex}
+                        onSelectExploit={setExploitIndex}
+                        clauses={audit.provenance.clauses}
+                        v1Invariants={audit.v1_invariants}
+                        domainLabel={audit.domain_label}
+                        compilerBadge={audit.compiler_badge}
+                        cleanVerificationSummary={audit.clean_verification_summary}
+                        executionBadge={audit.execution_badge}
+                        engineVersion={audit.engine_version}
+                        presetId={audit.preset_id}
+                        isLivePage={audit.mode === "live_url"}
+                        activeRuleId={focus?.ruleId ?? null}
+                        onJumpToRule={showRule}
+                        hasPatch={Boolean(patch || liveUrlPatch)}
+                        isPatching={isPatching}
+                        onGoToPatch={
+                          !isCleanLivePage && (activePresetId || liveUrlPatch)
+                            ? () => {
+                                if (patch || liveUrlPatch) {
+                                  setAuditStep("fix");
+                                } else {
+                                  void runPatch();
+                                }
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 2 VIEW: Auto-Patch & 10,000-Order Proof */}
+                {auditStep === "fix" && (
+                  <div className="settle">
+                    {isCleanLivePage ? (
+                      <div className="sheet border-t-[3px] border-t-safe p-8 text-center">
+                        <ShieldCheck className="mx-auto size-8 text-safe" />
+                        <h2 className="mt-2 text-lg font-bold text-ink">
+                          Already verified clean — no patch needed
+                        </h2>
+                        <p className="mt-1 text-xs text-ink-2">
+                          Z3 proved 4/4 billing integrity invariants UNSAT with 0 stacking loopholes.
+                        </p>
+                      </div>
+                    ) : !patch && !liveUrlPatch && !isPatching ? (
+                      <div className="sheet flex flex-col items-center gap-4 border-t-[3px] border-t-safe px-6 py-10 text-center">
+                        <Sparkles className="size-7 text-safe" />
+                        <div>
+                          <h2 className="text-lg font-bold text-ink">
+                            Auto-rewrite the policy &amp; prove 0 exploits remain
+                          </h2>
+                          <p className="mt-1 text-xs text-ink-2">
+                            Generates safe v2 guardrails, proves all 4 safety rules UNSAT across ∞ orders, and replays 10,000 simulated orders.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void runPatch()}
+                          className="btn min-h-11 border-safe bg-safe px-6 text-sm text-white hover:border-safe-deep hover:bg-safe-deep cta-pulse-safe"
+                        >
+                          <Sparkles className="size-4" />
+                          Fix Policy &amp; Test 10,000 Orders
+                        </button>
+                      </div>
+                    ) : (
+                      <PatchProofCard
+                        patch={patch}
+                        liveUrlPatch={liveUrlPatch}
+                        beforeProofs={audit.v1_invariants?.proofs ?? []}
+                        executionBadge={audit.execution_badge}
+                        presetId={audit.preset_id}
+                        isPatching={isPatching}
+                        canRunPatch={Boolean(activePresetId)}
+                        onRunPatch={() => void runPatch()}
+                        onGoToDrift={
+                          activePresetId
+                            ? () => {
+                                setAuditStep("edit");
+                                if (!drift) void runDrift("regression");
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* STEP 3 VIEW: Silent Edit Simulator */}
+                {auditStep === "edit" && (
+                  <div className="settle">
+                    <DriftSimulatorView
+                      presetId={audit.preset_id}
+                      driftTitle={audit.drift_scenario?.title}
+                      driftData={drift}
+                      pending={driftPending}
+                      onRunDrift={(direction) => void runDrift(direction)}
+                      onOpenUrlMonitor={() => setMode("monitors")}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
 
-        {/* TAB 3: DRIFT SIMULATOR & LIVE CONVEX URL WATCHES */}
-        {activeTab === "drift" && (
+        {/* MODE 2: GLOBAL LIVE URL MONITOR (Convex 6h Crons + Firecrawl v2) */}
+        {mode === "monitors" && (
           <div className="settle">
-            <DriftWatchPanel
-              key={`drift-${runId}`}
-              presetId={audit?.preset_id}
-              auditTitle={audit?.name}
+            <LiveUrlMonitorView
               sourceUrl={audit?.source_url ?? "https://www.convex.dev/pricing"}
-              driftTitle={audit?.drift_scenario?.title}
-              driftData={drift}
-              pending={driftPending}
-              onRunDrift={(direction) => void runDrift(direction)}
+              auditTitle={audit?.name}
+              presetId={audit?.preset_id}
             />
           </div>
         )}
 
-        {/* TAB 4: CONVEX LIVE AUDIT LEDGER & FULL-TEXT CLAUSE SEARCH */}
-        {activeTab === "ledger" && (
+        {/* MODE 3: GLOBAL SAVED AUDITS & FULL-TEXT CLAUSE SEARCH (Convex Cloud) */}
+        {mode === "history" && (
           <div className="settle">
             <ConvexLiveHistoryBar
               onLoadPreset={(presetId) => {

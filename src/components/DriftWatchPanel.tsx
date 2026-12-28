@@ -51,16 +51,6 @@ const checkWatchNowRef = makeFunctionReference<
   { ok: boolean; status: string; summary: string }
 >("pipeline:checkWatchNow");
 
-interface DriftWatchPanelProps {
-  presetId?: string;
-  auditTitle?: string;
-  sourceUrl: string;
-  driftTitle?: string;
-  driftData: DriftResponseData | null;
-  pending: DriftDirection | null;
-  onRunDrift: (direction: DriftDirection) => void;
-}
-
 function shortLabel(label: string): string {
   return label.split(" (")[0];
 }
@@ -102,7 +92,241 @@ function statusLabel(status: ConvexWatchRow["lastStatus"]): string {
   return "checking";
 }
 
-function ConvexWatchCard({
+function FlipCard({
+  flip,
+  baseline,
+  candidate,
+  presetId,
+}: {
+  flip: DriftFlipData;
+  baseline: string;
+  candidate: string;
+  presetId?: string;
+}) {
+  const { unit, units } = wordingFor(presetId);
+  const from = toLedger(flip.v1_economics);
+  const to = toLedger(flip.v2_economics);
+  const toByKey = new Map(to.lines.map((l) => [l.key, l.value]));
+  const reopened = flip.flip_type === "SAFE_TO_EXPLOITABLE";
+  const closed = flip.flip_type === "EXPLOITABLE_TO_SAFE";
+
+  return (
+    <div>
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="border-y border-ink text-right">
+            <th scope="col" className="py-1.5 text-left font-medium text-ink-3">
+              Same {unit}
+            </th>
+            <th scope="col" className="py-1.5 pl-3 font-semibold">
+              {shortLabel(baseline)}
+            </th>
+            <th scope="col" className="py-1.5 pl-3 font-semibold">
+              {shortLabel(candidate)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {from.lines.map((l) => {
+            const next = toByKey.get(l.key) ?? "";
+            const changed = next !== l.value;
+            return (
+              <tr key={l.key} className={`border-b border-rule ${changed ? "" : "text-ink-3"}`}>
+                <th scope="row" className="py-1.5 text-left font-normal">
+                  {l.label}
+                </th>
+                <td className="py-1.5 pl-3 text-right font-mono tabular-nums">{l.value}</td>
+                <td
+                  className={`py-1.5 pl-3 text-right font-mono tabular-nums ${changed ? "font-semibold" : ""}`}
+                >
+                  {next}
+                </td>
+              </tr>
+            );
+          })}
+          <tr className="font-semibold">
+            <th scope="row" className="pt-2 text-left">
+              {to.totalLabel}
+            </th>
+            <td
+              className={`pl-3 pt-2 text-right font-mono text-sm tabular-nums ${closed ? "text-loss" : reopened ? "text-safe" : ""}`}
+            >
+              {money(from.total)}
+            </td>
+            <td
+              className={`pl-3 pt-2 text-right font-mono text-sm tabular-nums ${closed ? "text-safe" : reopened ? "text-loss" : ""}`}
+            >
+              {money(to.total)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-2.5 text-xs text-ink-2">
+        10,000-{units} delta:{" "}
+        <span className="font-mono font-semibold text-ink">
+          {money(Math.abs(flip.exposure_delta_per_10k_usd), 0)}
+        </span>
+      </p>
+      <details className="mt-2">
+        <summary className="text-xs font-medium text-ink-2 hover:text-ink">
+          Exact Z3 witness input
+        </summary>
+        <div className="mt-1.5 border-t border-ink">
+          <FactList facts={toFacts(flip.counterexample_input)} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function verdict(data: DriftResponseData, presetId?: string): React.ReactNode {
+  const { unit } = wordingFor(presetId);
+  const flip = data.drift_proof.flips[0];
+  if (!flip) return "No safe/exploitable flip detected.";
+  const amount = money(Math.abs(flip.exposure_delta_per_order_usd));
+  if (flip.flip_type === "SAFE_TO_EXPLOITABLE") {
+    return (
+      <>
+        Silent edit reopens loophole: <span className="text-loss">{amount} / {unit}</span>
+      </>
+    );
+  }
+  if (flip.flip_type === "EXPLOITABLE_TO_SAFE") {
+    return (
+      <>
+        Patch closes loophole: <span className="text-safe">{amount} / {unit}</span> kept
+      </>
+    );
+  }
+  return `Edit shifts outcome by ${amount} / ${unit}`;
+}
+
+/** Focused Step 3 panel: simulates an unreviewed edit on the active policy. */
+export function DriftSimulatorView({
+  presetId,
+  driftTitle,
+  driftData,
+  pending,
+  onRunDrift,
+  onOpenUrlMonitor,
+}: {
+  presetId?: string;
+  driftTitle?: string;
+  driftData: DriftResponseData | null;
+  pending: DriftDirection | null;
+  onRunDrift: (direction: DriftDirection) => void;
+  onOpenUrlMonitor?: () => void;
+}) {
+  const busy = pending !== null;
+
+  return (
+    <section
+      aria-label="Silent edit check"
+      aria-busy={busy}
+      className={`sheet overflow-hidden ${
+        driftData
+          ? driftData.drift_proof.safe_to_exploitable_regression
+            ? "border-t-[3px] border-t-loss"
+            : "border-t-[3px] border-t-safe"
+          : ""
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-inset px-5 py-3.5">
+        <div className="flex items-center gap-2">
+          <GitCompareArrows className="size-4 text-ink" />
+          <div>
+            <h2 className="text-sm font-bold text-ink">
+              {driftTitle ? `Simulate Edit: ${driftTitle}` : "Simulate a Silent Policy Edit"}
+            </h2>
+            <p className="text-xs text-ink-3">
+              See how one unreviewed sentence change reopens a loophole — caught automatically by Z3.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {presetId && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRunDrift("regression")}
+                className="btn min-h-9 border-ink bg-ink px-3.5 text-xs text-white hover:not-disabled:bg-ink-2"
+              >
+                {pending === "regression" ? "Comparing..." : "Test silent edit"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRunDrift("remediation")}
+                className="btn min-h-9 px-3.5 text-xs"
+              >
+                {pending === "remediation" ? "Comparing..." : "Compare v1 vs v2"}
+              </button>
+            </>
+          )}
+          {onOpenUrlMonitor && (
+            <button
+              type="button"
+              onClick={onOpenUrlMonitor}
+              className="btn min-h-9 border-rule bg-sheet px-3 text-xs font-medium text-ink-2 hover:text-ink"
+            >
+              <Radar className="size-3.5 text-safe" />
+              Monitor live URLs →
+            </button>
+          )}
+        </div>
+      </div>
+
+      {busy && <Sweep />}
+
+      {!driftData && !busy && (
+        <div className="px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-ink">
+            {presetId
+              ? "Click “Test silent edit” above to prove how a small wording change breaks safety."
+              : "Pick a sample policy above to simulate an edit, or open URL Monitor to watch live pages."}
+          </p>
+        </div>
+      )}
+
+      {driftData && (
+        <div key={driftData.direction} className="settle p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 role="status" className="text-xl font-bold tracking-[-0.015em]">
+              {verdict(driftData, presetId)}
+            </h3>
+            <span className="font-mono text-xs text-ink-3">
+              {driftData.execution_badge} · {ms(driftData.drift_proof.solve_ms)}
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+            <DiffView
+              prose
+              diff={driftData.policy_text_diff}
+              added={driftData.direction === "regression" ? "loss" : "safe"}
+              label="Policy text changes"
+            />
+            <div className="space-y-4">
+              {driftData.drift_proof.flips.map((flip, i) => (
+                <FlipCard
+                  key={i}
+                  flip={flip}
+                  baseline={driftData.baseline_label}
+                  candidate={driftData.candidate_label}
+                  presetId={presetId}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LiveUrlMonitorInner({
   defaultUrl,
   defaultTitle,
   presetId,
@@ -158,16 +382,22 @@ function ConvexWatchCard({
   const watches = watchesQuery.status === "success" ? watchesQuery.data : [];
 
   return (
-    <div className="sheet overflow-hidden">
-      <div className="flex items-center justify-between border-b border-rule bg-inset px-4 py-3">
+    <section aria-label="Live URL Monitor" className="sheet overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-inset px-5 py-3.5">
         <div className="flex items-center gap-2">
           <Radar className="size-4 text-safe" />
-          <h2 className="text-sm font-bold text-ink">Live URL Watches ({watches.length})</h2>
+          <div>
+            <h2 className="text-sm font-bold text-ink">
+              URL Monitor ({watches.length} watched)
+            </h2>
+            <p className="text-xs text-ink-3">
+              Checks public pricing pages every 6 hours via Convex crons + Firecrawl v2 and stores SHA-256 Markdown snapshots.
+            </p>
+          </div>
         </div>
-        <span className="font-mono text-[11px] text-ink-3">Convex 6h cron · Firecrawl v2</span>
       </div>
 
-      <div className="space-y-3 p-4 text-xs">
+      <div className="space-y-4 p-5 text-xs">
         <form onSubmit={(e) => void handleSaveWatch(e)} className="flex flex-wrap gap-2">
           <input
             aria-label="URL to watch"
@@ -175,20 +405,20 @@ function ConvexWatchCard({
             value={watchUrl}
             onChange={(e) => setWatchUrl(e.target.value)}
             placeholder="https://www.convex.dev/pricing"
-            className="h-9 min-w-44 flex-1 rounded-control border border-rule-strong bg-sheet px-3 font-mono text-xs"
+            className="h-9 min-w-52 flex-1 rounded-control border border-rule-strong bg-sheet px-3 font-mono text-xs"
           />
           <input
             aria-label="Watch label"
             type="text"
             value={watchTitle}
             onChange={(e) => setWatchTitle(e.target.value)}
-            placeholder="Label"
-            className="h-9 w-36 rounded-control border border-rule-strong bg-sheet px-2.5 text-xs"
+            placeholder="Label (e.g. Convex Pricing)"
+            className="h-9 w-48 rounded-control border border-rule-strong bg-sheet px-3 text-xs"
           />
           <button
             type="submit"
             disabled={saving || !watchUrl.trim()}
-            className="btn min-h-9 border-safe bg-safe px-3.5 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
+            className="btn min-h-9 border-safe bg-safe px-4 text-xs text-white hover:not-disabled:border-safe-deep hover:not-disabled:bg-safe-deep"
           >
             {saving ? "Saving..." : "+ Watch URL"}
           </button>
@@ -203,8 +433,8 @@ function ConvexWatchCard({
         {watchesQuery.status === "pending" ? (
           <p className="text-ink-3">Loading live Convex watches...</p>
         ) : watches.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-rule p-4 text-center text-ink-3">
-            No URLs watched yet. Add a public URL above to lock a SHA-256 baseline snapshot.
+          <p className="rounded-lg border border-dashed border-rule p-6 text-center text-ink-3">
+            No URLs monitored yet. Add any public pricing or policy URL above.
           </p>
         ) : (
           <ul className="divide-y divide-rule rounded-lg border border-rule bg-sheet">
@@ -213,11 +443,11 @@ function ConvexWatchCard({
               return (
                 <li
                   key={w._id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink">{w.title}</span>
+                      <span className="text-sm font-semibold text-ink">{w.title}</span>
                       <span
                         className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${statusPillTone(
                           w.lastStatus,
@@ -227,12 +457,15 @@ function ConvexWatchCard({
                       </span>
                       {w.lastBaselineHash && (
                         <span className="font-mono text-[11px] text-ink-3">
-                          {w.lastBaselineHash.slice(0, 8)}
+                          sha256:{w.lastBaselineHash.slice(0, 8)}
                         </span>
                       )}
                       <span className="text-ink-3">{formatTimeAgo(w.lastCheckedAt)}</span>
                     </div>
                     <p className="mt-0.5 truncate font-mono text-[11px] text-ink-3">{w.url}</p>
+                    {w.lastDriftSummary && (
+                      <p className="mt-1 text-xs text-ink-2">{w.lastDriftSummary}</p>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
@@ -241,15 +474,15 @@ function ConvexWatchCard({
                         href={w.snapshotUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-mono text-[11px] text-ink-2 underline decoration-rule-strong underline-offset-2 hover:text-ink"
+                        className="btn min-h-8 px-2.5 text-xs font-medium"
                       >
-                        .md
+                        Snapshot (.md)
                       </a>
                     )}
                     <button
                       type="button"
                       onClick={() => void toggleWatch({ watchId: w._id, active: !w.active })}
-                      className="btn min-h-7 px-2 text-[11px] font-medium"
+                      className="btn min-h-8 px-2.5 text-xs font-medium"
                     >
                       {w.active ? "Active" : "Paused"}
                     </button>
@@ -257,7 +490,7 @@ function ConvexWatchCard({
                       type="button"
                       disabled={isChecking}
                       onClick={() => void handleCheckNow(w._id)}
-                      className="btn min-h-7 border-ink bg-ink px-2.5 text-[11px] text-white hover:not-disabled:bg-ink-2"
+                      className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:not-disabled:bg-ink-2"
                     >
                       {isChecking ? "Checking..." : "Check now"}
                     </button>
@@ -268,131 +501,21 @@ function ConvexWatchCard({
           </ul>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
-function FlipCard({
-  flip,
-  baseline,
-  candidate,
+/** Dedicated global URL Monitor screen backed by Convex watches + Firecrawl v2. */
+export function LiveUrlMonitorView({
+  sourceUrl,
+  auditTitle,
   presetId,
 }: {
-  flip: DriftFlipData;
-  baseline: string;
-  candidate: string;
+  sourceUrl: string;
+  auditTitle?: string;
   presetId?: string;
 }) {
-  const { unit, units } = wordingFor(presetId);
-  const from = toLedger(flip.v1_economics);
-  const to = toLedger(flip.v2_economics);
-  const toByKey = new Map(to.lines.map((l) => [l.key, l.value]));
-  const reopened = flip.flip_type === "SAFE_TO_EXPLOITABLE";
-  const closed = flip.flip_type === "EXPLOITABLE_TO_SAFE";
-
-  return (
-    <div>
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-y border-ink text-right">
-            <th scope="col" className="py-1 text-left font-medium text-ink-3">
-              Same {unit}
-            </th>
-            <th scope="col" className="py-1 pl-3 font-semibold">
-              {shortLabel(baseline)}
-            </th>
-            <th scope="col" className="py-1 pl-3 font-semibold">
-              {shortLabel(candidate)}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {from.lines.map((l) => {
-            const next = toByKey.get(l.key) ?? "";
-            const changed = next !== l.value;
-            return (
-              <tr key={l.key} className={`border-b border-rule ${changed ? "" : "text-ink-3"}`}>
-                <th scope="row" className="py-1 text-left font-normal">
-                  {l.label}
-                </th>
-                <td className="py-1 pl-3 text-right font-mono tabular-nums">{l.value}</td>
-                <td
-                  className={`py-1 pl-3 text-right font-mono tabular-nums ${changed ? "font-semibold" : ""}`}
-                >
-                  {next}
-                </td>
-              </tr>
-            );
-          })}
-          <tr className="font-semibold">
-            <th scope="row" className="pt-1.5 text-left">
-              {to.totalLabel}
-            </th>
-            <td
-              className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-loss" : reopened ? "text-safe" : ""}`}
-            >
-              {money(from.total)}
-            </td>
-            <td
-              className={`pl-3 pt-1.5 text-right font-mono text-sm tabular-nums ${closed ? "text-safe" : reopened ? "text-loss" : ""}`}
-            >
-              {money(to.total)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p className="mt-2 text-xs text-ink-2">
-        10k {units} delta:{" "}
-        <span className="font-mono font-semibold text-ink">
-          {money(Math.abs(flip.exposure_delta_per_10k_usd), 0)}
-        </span>
-      </p>
-      <details className="mt-2">
-        <summary className="text-xs font-medium text-ink-2 hover:text-ink">
-          Z3 witness input
-        </summary>
-        <div className="mt-1.5 border-t border-ink">
-          <FactList facts={toFacts(flip.counterexample_input)} />
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function verdict(data: DriftResponseData, presetId?: string): React.ReactNode {
-  const { unit } = wordingFor(presetId);
-  const flip = data.drift_proof.flips[0];
-  if (!flip) return "No safe/exploitable flip detected.";
-  const amount = money(Math.abs(flip.exposure_delta_per_order_usd));
-  if (flip.flip_type === "SAFE_TO_EXPLOITABLE") {
-    return (
-      <>
-        Silent edit reopens loophole: <span className="text-loss">{amount} / {unit}</span>
-      </>
-    );
-  }
-  if (flip.flip_type === "EXPLOITABLE_TO_SAFE") {
-    return (
-      <>
-        Patch closes loophole: <span className="text-safe">{amount} / {unit}</span> kept
-      </>
-    );
-  }
-  return `Edit shifts outcome by ${amount} / ${unit}`;
-}
-
-export function DriftWatchPanel({
-  presetId,
-  auditTitle,
-  sourceUrl,
-  driftTitle,
-  driftData,
-  pending,
-  onRunDrift,
-}: DriftWatchPanelProps) {
   const { isCloudConvexConnected } = useConvexRuntime();
-  const busy = pending !== null;
-
   const defaultWatchUrl = isRealPublicUrl(sourceUrl)
     ? sourceUrl
     : "https://www.convex.dev/pricing";
@@ -400,110 +523,20 @@ export function DriftWatchPanel({
     ? auditTitle || new URL(sourceUrl).hostname
     : "Convex Pricing";
 
+  if (!isCloudConvexConnected) {
+    return (
+      <div className="sheet p-6 text-xs text-ink-3">
+        Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> to enable live URL monitoring.
+      </div>
+    );
+  }
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
-      {/* Left: Z3 Silent Edit Drift Simulator */}
-      <section
-        aria-label="Silent edit drift simulator"
-        aria-busy={busy}
-        className={`sheet overflow-hidden ${
-          driftData
-            ? driftData.drift_proof.safe_to_exploitable_regression
-              ? "border-t-[3px] border-t-loss"
-              : "border-t-[3px] border-t-safe"
-            : ""
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-inset px-4 py-3">
-          <div className="flex items-center gap-2">
-            <GitCompareArrows className="size-4 text-ink" />
-            <h2 className="text-sm font-bold text-ink">
-              {driftTitle ? `Silent Edit: ${driftTitle}` : "Silent Edit Simulator"}
-            </h2>
-          </div>
-
-          {presetId && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRunDrift("regression")}
-                className="btn min-h-8 border-ink bg-ink px-3 text-xs text-white hover:not-disabled:bg-ink-2"
-              >
-                {pending === "regression" ? "Comparing..." : "Test silent edit"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRunDrift("remediation")}
-                className="btn min-h-8 px-3 text-xs"
-              >
-                {pending === "remediation" ? "Comparing..." : "Compare v1 vs v2"}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {busy && <Sweep />}
-
-        {!driftData && !busy && (
-          <div className="px-5 py-8 text-center">
-            <p className="text-sm font-semibold text-ink">
-              {presetId
-                ? "Click “Test silent edit” above to see Z3 catch an unreviewed regression."
-                : "Run any sample scenario first to simulate a silent policy edit."}
-            </p>
-            <p className="mt-1 text-xs text-ink-3">
-              Z3 solves for the exact input that flips from SAFE → EXPLOITABLE.
-            </p>
-          </div>
-        )}
-
-        {driftData && (
-          <div key={driftData.direction} className="settle p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 role="status" className="text-lg font-bold tracking-[-0.015em]">
-                {verdict(driftData, presetId)}
-              </h3>
-              <span className="font-mono text-[11px] text-ink-3">
-                {driftData.execution_badge} · {ms(driftData.drift_proof.solve_ms)}
-              </span>
-            </div>
-
-            <div className="mt-4 space-y-5">
-              <DiffView
-                prose
-                diff={driftData.policy_text_diff}
-                added={driftData.direction === "regression" ? "loss" : "safe"}
-                label="Policy text changes"
-              />
-              {driftData.drift_proof.flips.map((flip, i) => (
-                <FlipCard
-                  key={i}
-                  flip={flip}
-                  baseline={driftData.baseline_label}
-                  candidate={driftData.candidate_label}
-                  presetId={presetId}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Right: Live Convex URL Watchlist */}
-      {isCloudConvexConnected ? (
-        <ConvexWatchCard
-          key={defaultWatchUrl}
-          defaultUrl={defaultWatchUrl}
-          defaultTitle={defaultWatchTitle}
-          presetId={presetId}
-        />
-      ) : (
-        <div className="sheet p-5 text-xs text-ink-3">
-          Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> to enable live Convex URL watches.
-        </div>
-      )}
-    </div>
+    <LiveUrlMonitorInner
+      key={defaultWatchUrl}
+      defaultUrl={defaultWatchUrl}
+      defaultTitle={defaultWatchTitle}
+      presetId={presetId}
+    />
   );
 }
